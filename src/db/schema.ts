@@ -66,7 +66,11 @@ export const priceChecks = sqliteTable(
   ],
 );
 
-/** Dedupe: one alert of a type per listing per day, even if the job runs twice. */
+/**
+ * Outbox + dedupe: one alert of a type per listing per day, even if the job runs twice.
+ * sent_at stays null until Telegram confirms the message that carried it; pending alerts of the
+ * last days are re-sent by the next run (a crash or a Telegram error never loses them).
+ */
 export const alertsSent = sqliteTable(
   'alerts_sent',
   {
@@ -74,9 +78,11 @@ export const alertsSent = sqliteTable(
     listingId: integer('listing_id').notNull().references(() => listings.id, { onDelete: 'cascade' }),
     alertType: text('alert_type').notNull(),
     checkedOn: text('checked_on').notNull(),
+    payload: text('payload').notNull().default('{}'), // JSON of the alert, to re-send it later as it was
+    sentAt: text('sent_at'),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex('alerts_sent_uq').on(t.listingId, t.alertType, t.checkedOn)],
+  (t) => [uniqueIndex('alerts_sent_uq').on(t.listingId, t.alertType, t.checkedOn), index('alerts_sent_pending_idx').on(t.sentAt, t.checkedOn)],
 );
 
 /** One row per job run (dashboard shows "last update"; failures are visible). */

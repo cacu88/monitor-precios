@@ -117,7 +117,12 @@ Dates via `todayInMontevideo()`, never `toISOString()`.
    the basket (35 listings; demo "my price" = chains' average rounded to $5), `bun run scrape`
    (stores in parallel, sequential per store; 35/35 ok in 21 s live), .github/workflows/scrape.yml
    (09:00 UTC, workflow_dispatch, concurrency group, fails fast without DATABASE_URL in CI).
-3. **Alerts**: rules above, idempotent, Telegram (new bot via BotFather; token only in secrets).
+3. **Alerts** — DONE 2026-12-16 (DeepSeek-reviewed): bot @precios_demo_facu_bot (token + chat id in
+   .env.local, user-created). Outbox: alerts_sent keeps payload + sent_at (migration 0001); each run
+   queues today's alerts and delivers every pending alert of the last 7 days, marking rows sent only
+   after Telegram confirms the message that carried them (crash/Telegram down → retried next run,
+   no duplicates). Digest packed by whole product blocks under 4000 chars; token redacted in errors;
+   429 retry_after honored once. `bun run telegram:test`. Without TELEGRAM_* → dry run in the log.
 4. **UI**: dashboard + detail SVG chart + admin with preview; 2–3 e2e flows
    (demo loads, login, add listing with preview).
 5. **Ship**: landing, English README, LICENSE (all rights reserved), public GitHub repo,

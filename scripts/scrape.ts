@@ -3,6 +3,8 @@
 import { createDb } from '../src/db';
 import { PoliteClient } from '../src/lib/polite-client';
 import { runScrape } from '../src/lib/scrape';
+import { buildMessages, computeAlerts, deliverAlerts, pendingAlerts, queueAlerts } from '../src/lib/alert-run';
+import { sendTelegram } from '../src/lib/telegram';
 
 if (process.env.CI && !process.env.DATABASE_URL) {
   // Without this, a missing secret would silently use a throwaway local.db on the runner.
@@ -19,8 +21,24 @@ try {
       `${s.active} active, in ${Math.round((Date.now() - started) / 1000)} s`,
   );
   if (s.active === 0) console.warn('WARNING: no active listings (empty database or wrong DATABASE_URL?)');
-  // Red in GitHub Actions only when nothing could be checked at all.
-  if ((s.ok === 0 && s.failed > 0) || s.active === 0) process.exitCode = 1;
+
+  // Alerts: computed from the history, queued in the outbox (dedupe), sent as a digest.
+  // Unsent alerts of the last days (Telegram down, crash) are retried here too.
+  const queued = await queueAlerts(db, s.checkedOn, await computeAlerts(db, s.checkedOn));
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const chatId = process.env.TELEGRAM_CHAT_ID;
+  if (!token || !chatId) {
+    const preview = buildMessages(s.checkedOn, await pendingAlerts(db, s.checkedOn));
+    console.log(`alerts: ${queued} new; dry run (TELEGRAM_* not set)${preview.map((m) => `\n${m.text}`).join('\n')}`);
+  } else {
+    try {
+      const r = await deliverAlerts(db, s.checkedOn, (text) => sendTelegram({ token, chatId, text }));
+      console.log(`alerts: ${queued} new, ${r.sent} sent`);
+    } catch (e) {
+      console.error(`alerts: NOT all sent (${(e as Error).message}); the rest stays pending for the next run`);
+      process.exitCode = 1;
+    }
+  }
 } finally {
   client.close();
 }

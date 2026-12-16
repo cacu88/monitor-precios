@@ -1,6 +1,7 @@
 # Daily price check. Runs outside Vercel: ~35 polite requests take ~20–30 s, too long for a
 # Hobby function. Secrets (repo Settings → Secrets and variables → Actions):
-#   DATABASE_URL, DATABASE_AUTH_TOKEN (Turso)  — TELEGRAM_* added in stage 3.
+#   DATABASE_URL, DATABASE_AUTH_TOKEN (Turso), TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID (alerts;
+#   without them alerts are only printed in the log).
 # Migrations are NOT run here on purpose: the owner runs `bun run prod:migrate` before pushing
 # schema changes. Tests run first so broken code never writes data.
 # Note: GitHub disables scheduled workflows after 60 days without repository activity;
@@ -35,3 +36,5 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DATABASE_AUTH_TOKEN: ${{ secrets.DATABASE_AUTH_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}

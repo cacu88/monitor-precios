@@ -20,7 +20,7 @@ describe('evaluateAlerts', () => {
   });
   test('drop ≥ X % vs last ok check, skipping failed days', () => {
     const r = evaluateAlerts([ok(10000), fail(), ok(8900)], { ...cfg, myPriceCents: null });
-    expect(r).toEqual([{ type: 'price_drop', priceCents: 8900, previousCents: 10000, dropPct: 11 }]);
+    expect(r).toEqual([{ type: 'price_drop', priceCents: 8900, currency: 'UYU', previousCents: 10000, previousCurrency: 'UYU', dropPct: 11 }]);
     expect(evaluateAlerts([ok(10000), ok(9100)], { ...cfg, myPriceCents: null })).toEqual([]);
     expect(evaluateAlerts([ok(10000), ok(9000)], { ...cfg, myPriceCents: null }).map((a) => a.type)).toEqual(['price_drop']);
   });
