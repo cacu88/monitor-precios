@@ -105,7 +105,7 @@ Dates via `todayInMontevideo()`, never `toISOString()`.
 ## Stages
 0. **Sources spike** — DONE 2026-12-16: 5 stores, 8-product seed basket
    (spike/basket/basket.json), trimmed fixtures (spike/fixtures/), AGENTS.md, .gitignore.
-1. **Core without DB** — DONE 2026-12-16 (uncommitted, no git repo yet): src/lib (money, gtin,
+1. **Core without DB** — DONE 2026-12-16 (commit 11afcef, Gemini-reviewed): src/lib (money, gtin,
    dates, robots, url-guard, polite-client, adapters jsonld/vtex/woocommerce, stores, alerts),
    53 bun tests, typecheck = `tsc --noEmit` (astro check doesn't support TS 7), build OK.
    CLI `bun run check <store> <ref> …` verified live on all 5 stores. Astro 7.5, region via vercel.json.
