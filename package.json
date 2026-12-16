@@ -1,0 +1,32 @@
+{
+  "name": "monitor-precios",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "test": "bun test",
+    "check": "bun scripts/check.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@astrojs/vercel": "^12.0.2",
+    "@libsql/client": "^0.18.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "astro": "^7.5.2",
+    "cheerio": "^1.2.0",
+    "drizzle-orm": "^0.45.4",
+    "tailwindcss": "^4.3.5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "drizzle-kit": "^0.31.11",
+    "typescript": "^7.0.2"
+  }
+}

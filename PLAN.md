@@ -1,0 +1,123 @@
+# monitor-precios — plan
+
+Portfolio piece 5. Persona: owner of a small Uruguayan grocery / online "almacén" who wants
+to know, every day, what the big supermarkets charge for the same products, without checking
+sites by hand. **Pivoted 2026-12-16 from appliances to a supermarket basket** after stage 0
+(see spike/FINDINGS.md): appliance stores price in USD and barely share models; supermarkets
+price in UYU, share exact products and expose barcodes.
+
+Stores (all server-side readable, robots OK): Disco, Devoto, Geant (same platform, JSON-LD
+with gtin), El Dorado (VTEX public catalog API, ean), El Revoltijo (Salto; WooCommerce Store
+API, no barcode). Out: Tata (client-side SPA), Tienda Inglesa (403), Felice (no site).
+Reviewed 2026-12-16 by DeepSeek (…-1509-deepseek-monitor-precios-plan.md) and then
+Gemini (…-1512-monitor-precios-plan.md), both in ~/Developer/gemini-revisiones/.
+Single-tenant: the app IS the portfolio demo, every product is public on purpose
+(no real client catalog in it; a client version would add per-product visibility).
+
+## What it does
+- The owner registers **products** (name, own price in UYU, **barcode** when known) and the
+  app finds the same product in the barcode stores; for stores without barcode (El Revoltijo)
+  the owner picks the match once from a name search. Each match = one listing (store + id/URL).
+- Stock: `unknown` for Disco/Devoto/Geant (their JSON-LD says OutOfStock for everything,
+  probably branch-dependent); real stock from El Dorado and El Revoltijo.
+- Once a day a job visits each URL, extracts price + currency + stock, saves history.
+- Dashboard: my price vs. cheapest competitor among listings **in my product's currency**
+  ("no comparable" only if none matches; never cross-currency math), difference %,
+  sparkline, last check status.
+- Product detail: price history chart per store.
+- Telegram alerts (rules, all unit-tested):
+  - competitor below my price: only when it *crosses* below (yesterday's ok check was not).
+  - drop ≥ X % vs. the last ok check (all UYU; keep the currency check anyway).
+  - out of stock / back in stock: compare against the last *known* state (in/out),
+    `unknown` is ignored ([in, unknown, in] → no alert).
+  - failing N days in a row: only on the day the streak reaches exactly N (not every day after).
+  - no alert when there is no previous ok check (first check, or first ok ever).
+- Public demo: same dashboard read-only, real public prices of a few products.
+  Admin (add/edit products) behind a password, like mis-gastos.
+
+## Stack ("midudev-style", adapted to an M1 with 8 GB RAM)
+Different from the other pieces (all Next.js) on purpose, to show range.
+- **Astro** SSR (`@astrojs/vercel`): pages + API endpoints in one app, no Hono.
+  Zero-JS pages; charts as server-side inline SVG; admin form = HTML + small vanilla script.
+- **Bun**: package manager (`bun.lock` only), scripts (`bun run`), unit tests (`bun test`).
+  App code stays Node-compatible (Vercel runs Node): no `Bun.*`/`bun:sqlite` in shared code.
+  Node version pinned in `engines`. Playwright via `bunx playwright test` (1.65.1, cached Chromium).
+- **TypeScript**, **Tailwind**, **Zod**, **Drizzle + @libsql/client** (remote URL in prod,
+  `file:` locally), **cheerio**. Secrets read with `process.env` at runtime, never `import.meta.env`.
+- Deploy: Vercel (gru1) for the web + Turso (sa-east-1).
+- **Daily scraping runs in GitHub Actions**, not Vercel: `bun run scrape` on a schedule
+  (09:00 UTC = 06:00 Montevideo) + `workflow_dispatch`; Turso URL/token + Telegram token in
+  repo secrets. Reason: 30 sequential URLs with delays + 10 s timeouts can take minutes,
+  beyond a Hobby function. Note: GitHub disables schedules after 60 days without repo
+  activity → documented in README (re-enable by hand) + monthly keepalive if needed.
+New deps get asked before installing.
+
+## Extraction: one adapter per store
+Chosen in stage 0 with evidence, hardcoded per domain:
+- `gdu-jsonld` (Disco/Devoto/Geant product page JSON-LD; gtin is 14 digits with a leading 0 →
+  normalize to GTIN-13). Discovery by barcode: the platform's sitemap (≈50k URLs, 7 MB) is
+  read **only when matching a new product**, never in the daily run; cached.
+- `woocommerce` (El Revoltijo Store API `/wp-json/wc/store/v1/products`; price already in
+  minor units; search by name for matching, by id for the daily check).
+- `vtex` (El Dorado public catalog API on its own www host; by ean `fq=alternateIds_Ean:`) — resolve the exact SKU of the URL (not `items[0]`), take
+  the seller with stock; `AvailableQuantity 0` → stock out, price null; never accept
+  `Price <= 0`. Verify its price matches the page (sales channel/region).
+- `jsonld` (`schema.org/Product` → `offers.price`, `priceCurrency`, `availability`);
+  `offers` may be an object, an array or an `AggregateOffer`; price may be a number or a
+  string (strict `^\d+(\.\d{1,2})?$` → dot decimal; anything else → UY parser).
+- `selector` (last resort, per-store CSS, must not catch "12 cuotas de $ …").
+At most one fallback (jsonld → selector). No meta-tag layer.
+Each adapter returns a normalized result: integer price in minor units (cents), required
+currency (UYU/USD), stock = in/out/**unknown** (missing availability ≠ out of stock).
+Sanity range check. The UY text parser (`$ 12.990`, `U$S 299`, `12.990,00`) is used by
+`selector` and by `jsonld` for non-standard strings. Each check records adapter used and error kind.
+
+## Politeness / blocking / legal
+- robots.txt checked when adding a store **and on every run** (cached per run).
+  Redirects followed by hand (`redirect: 'manual'`, max 5 hops), checking robots of each
+  new host *before* requesting it. Crawl-delay respected up to 30 s; higher → skip domain.
+- Sequential per domain, 2–3 s delay, 10 s timeout, honest generic User-Agent, ≤ ~30 URLs.
+- 403/429/challenge page → `ok=false, error=blocked`, skip that domain for the rest of the
+  run and record its remaining URLs as `blocked` too; never record it as "out of stock".
+- Store only price/currency/stock/date (no images, descriptions, logos). Visible disclaimer
+  ("public prices, for demonstration"); willing to anonymize a store if asked.
+
+## Data
+- products(id, name, my_price_cents, currency)
+- listings(id, product_id, store, url, adapter, UNIQUE(product_id, url))
+- price_checks(listing_id, checked_on [Montevideo date], price_cents, currency, stock,
+  adapter, ok, error, UNIQUE(listing_id, checked_on)) — upsert, so re-runs are idempotent;
+  an `ok=false` result **never overwrites** an `ok=true` row of the same day.
+- alerts_sent(listing_id, alert_type, checked_on, UNIQUE(listing_id, alert_type, checked_on)).
+Dates via `todayInMontevideo()`, never `toISOString()`.
+
+## Security
+- Admin: password login + lockout reused from mis-gastos, failed attempts **persisted in
+  Turso** (not in memory); IP from `x-real-ip` (verify in Vercel docs); missing IP must not
+  lock everybody out.
+- "Preview extraction" (admin only): http/https only; resolve DNS and reject private,
+  loopback, link-local, CGNAT (100.64/10), `fc00::/7`, `fe80::/10` and IPv4-mapped IPv6;
+  manual redirects re-validated each hop; response size cap; timeout. Residual DNS-rebinding
+  risk accepted (admin-only); pinning the IP only if it is cheap.
+- No public cron endpoint (scraping lives in GitHub Actions). If one is added later:
+  fail closed without secret, timing-safe compare.
+
+## Stages
+0. **Sources spike** — DONE 2026-12-16: 5 stores, 8-product seed basket
+   (spike/basket/basket.json), trimmed fixtures (spike/fixtures/), AGENTS.md, .gitignore.
+1. **Core without DB** — DONE 2026-12-16 (uncommitted, no git repo yet): src/lib (money, gtin,
+   dates, robots, url-guard, polite-client, adapters jsonld/vtex/woocommerce, stores, alerts),
+   53 bun tests, typecheck = `tsc --noEmit` (astro check doesn't support TS 7), build OK.
+   CLI `bun run check <store> <ref> …` verified live on all 5 stores. Astro 7.5, region via vercel.json.
+   Note for stage 2: ~2.5 s/request per host → run hosts in parallel, sequential inside each host.
+   First thing: smoke-test `@libsql/client` with `file:` under Bun and an Astro build for
+   Vercel; if native bindings break, use `@libsql/client/web` (+ local sqld/Turso dev db).
+2. **DB + daily run**: schema above, `bun run scrape` script, GitHub Actions workflow.
+3. **Alerts**: rules above, idempotent, Telegram (new bot via BotFather; token only in secrets).
+4. **UI**: dashboard + detail SVG chart + admin with preview; 2–3 e2e flows
+   (demo loads, login, add listing with preview).
+5. **Ship**: landing, English README, LICENSE (all rights reserved), public GitHub repo,
+   user creates Turso db + Vercel project + repo secrets, prod migrate, README live link.
+
+Later/optional: CSV export, weekly summary, suggested price, WhatsApp alerts,
+daily USD rate to compare across currencies.

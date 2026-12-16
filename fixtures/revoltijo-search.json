@@ -1,0 +1,22 @@
+[
+ {
+  "id": 23407,
+  "name": "ARROZ COOPAR BLUE PATNA 1/2 KG.",
+  "sku": "9982",
+  "permalink": "https://www.elrevoltijo.com.uy/producto/arroz-coopar-blue-patna-1-2-kg/",
+  "prices": {
+   "price": "2800",
+   "regular_price": "2800",
+   "sale_price": "2800",
+   "price_range": null,
+   "currency_code": "UYU",
+   "currency_symbol": "$",
+   "currency_minor_unit": 2,
+   "currency_decimal_separator": ",",
+   "currency_thousand_separator": ".",
+   "currency_prefix": "$ ",
+   "currency_suffix": ""
+  },
+  "is_in_stock": true
+ }
+]

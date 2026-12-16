@@ -1,0 +1,24 @@
+[
+ {
+  "productId": "1395",
+  "productName": "Arroz Blue Patna 5Kg",
+  "link": "https://www.eldorado.com.uy/arroz-blue-patna-5kg/p",
+  "items": [
+   {
+    "itemId": "1396",
+    "ean": "7730114000148",
+    "sellers": [
+     {
+      "sellerId": "1",
+      "sellerDefault": true,
+      "commertialOffer": {
+       "Price": 293.0,
+       "ListPrice": 293.0,
+       "AvailableQuantity": 100
+      }
+     }
+    ]
+   }
+  ]
+ }
+]
