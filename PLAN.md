@@ -112,7 +112,11 @@ Dates via `todayInMontevideo()`, never `toISOString()`.
    Note for stage 2: ~2.5 s/request per host → run hosts in parallel, sequential inside each host.
    First thing: smoke-test `@libsql/client` with `file:` under Bun and an Astro build for
    Vercel; if native bindings break, use `@libsql/client/web` (+ local sqld/Turso dev db).
-2. **DB + daily run**: schema above, `bun run scrape` script, GitHub Actions workflow.
+2. **DB + daily run** — DONE 2026-12-16 (DeepSeek-reviewed; re-runs only retry listings without an ok check today): schema (+ scrape_runs; CHECK uses
+   `is not null` because a NULL CHECK passes in SQLite), drizzle/0000_init.sql, `db:seed` loads
+   the basket (35 listings; demo "my price" = chains' average rounded to $5), `bun run scrape`
+   (stores in parallel, sequential per store; 35/35 ok in 21 s live), .github/workflows/scrape.yml
+   (09:00 UTC, workflow_dispatch, concurrency group, fails fast without DATABASE_URL in CI).
 3. **Alerts**: rules above, idempotent, Telegram (new bot via BotFather; token only in secrets).
 4. **UI**: dashboard + detail SVG chart + admin with preview; 2–3 e2e flows
    (demo loads, login, add listing with preview).

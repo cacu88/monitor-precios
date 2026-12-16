@@ -1,22 +1,115 @@
 {
   "_note": "Stage 0 seed basket, prices UYU checked 2026-12-16. gdu = Disco/Devoto/Geant (same product id on the three sites). revoltijo = WooCommerce product id (matched by name, no barcode).",
   "products": [
-    { "name": "Yerba Canarias 1 kg", "ean": "7730241003654", "gdu": "yerba-canarias-1-kg/649007", "eldorado": true, "revoltijo": null,
-      "prices": { "disco": 198, "devoto": 198, "geant": 198, "eldorado": 198 } },
-    { "name": "Aceite Optimo girasol 900 ml", "ean": "7730132001165", "gdu": "aceite-girasol-optimo-maiz-900-ml/502002", "eldorado": true, "revoltijo": 22509,
-      "prices": { "disco": 111, "devoto": 111, "geant": 111, "eldorado": 109.9, "revoltijo": 111 }, "check": "revoltijo name is 'ACEITE OPTIMO 900 ML.' — confirm it is the sunflower one" },
-    { "name": "Azúcar Bella Unión 1 kg", "ean": "7730106005113", "gdu": "azucar-blanca-bella-union-1-kg/530051", "eldorado": true, "revoltijo": 21460,
-      "prices": { "disco": 52, "devoto": 52, "geant": 52, "eldorado": 52, "revoltijo": 47 } },
-    { "name": "Arroz Blue Patna 1 kg", "ean": "7730114000117", "gdu": "arroz-patna-blue-patna-1-kg/521100", "eldorado": true, "revoltijo": 23405,
-      "prices": { "disco": 59, "devoto": 59, "geant": 72, "eldorado": 73, "revoltijo": 52 } },
-    { "name": "Arroz Blue Patna 500 g", "ean": "7730114000513", "gdu": "arroz-parboiled-blue-patna-500-g/521101", "eldorado": false, "revoltijo": 23407,
-      "prices": { "disco": 48, "devoto": 48, "geant": 46, "revoltijo": 28 }, "check": "gdu slug says parboiled, revoltijo doesn't — confirm same variety or drop revoltijo" },
-    { "name": "Fideos Las Acacias sémola spaghetti 500 g", "ean": "7730430001973", "gdu": "fideos-trigo-duro-las-acacias-spaghetti-500-g/730037", "eldorado": true, "revoltijo": 22861,
-      "prices": { "disco": 79, "devoto": 79, "geant": 107, "eldorado": 80, "revoltijo": 78 } },
-    { "name": "Dulce de leche Conaprole 500 g", "ean": "7730105005114", "gdu": "dulce-de-leche-conaprole-500-g/220376", "eldorado": true, "revoltijo": null,
-      "prices": { "disco": 135, "devoto": 135, "geant": 133, "eldorado": 137 } },
-    { "name": "Café Chaná molido 250 g", "ean": "7730109012323", "gdu": "cafe-molido-el-chana-250-g/640450", "eldorado": true, "revoltijo": null,
-      "prices": { "disco": 418, "devoto": 418, "geant": 418, "eldorado": 350 } }
+    {
+      "name": "Yerba Canarias 1 kg",
+      "ean": "7730241003654",
+      "gdu": "yerba-canarias-1-kg/649007",
+      "eldorado": true,
+      "revoltijo": null,
+      "prices": {
+        "disco": 198,
+        "devoto": 198,
+        "geant": 198,
+        "eldorado": 198
+      }
+    },
+    {
+      "name": "Aceite Optimo girasol 900 ml",
+      "ean": "7730132001165",
+      "gdu": "aceite-girasol-optimo-maiz-900-ml/502002",
+      "eldorado": true,
+      "revoltijo": 22509,
+      "prices": {
+        "disco": 111,
+        "devoto": 111,
+        "geant": 111,
+        "eldorado": 109.9,
+        "revoltijo": 111
+      },
+      "check": "revoltijo name is 'ACEITE OPTIMO 900 ML.' — confirm it is the sunflower one"
+    },
+    {
+      "name": "Azúcar Bella Unión 1 kg",
+      "ean": "7730106005113",
+      "gdu": "azucar-blanca-bella-union-1-kg/530051",
+      "eldorado": true,
+      "revoltijo": 21460,
+      "prices": {
+        "disco": 52,
+        "devoto": 52,
+        "geant": 52,
+        "eldorado": 52,
+        "revoltijo": 47
+      }
+    },
+    {
+      "name": "Arroz Blue Patna 1 kg",
+      "ean": "7730114000117",
+      "gdu": "arroz-patna-blue-patna-1-kg/521100",
+      "eldorado": true,
+      "revoltijo": 23405,
+      "prices": {
+        "disco": 59,
+        "devoto": 59,
+        "geant": 72,
+        "eldorado": 73,
+        "revoltijo": 52
+      }
+    },
+    {
+      "name": "Arroz Blue Patna 500 g",
+      "ean": "7730114000513",
+      "gdu": "arroz-parboiled-blue-patna-500-g/521101",
+      "eldorado": false,
+      "revoltijo": null,
+      "prices": {
+        "disco": 48,
+        "devoto": 48,
+        "geant": 46
+      },
+      "check": "dropped El Revoltijo: chains sell parboiled, Revoltijo's 1/2 kg is plain"
+    },
+    {
+      "name": "Fideos Las Acacias sémola spaghetti 500 g",
+      "ean": "7730430001973",
+      "gdu": "fideos-trigo-duro-las-acacias-spaghetti-500-g/730037",
+      "eldorado": true,
+      "revoltijo": 22861,
+      "prices": {
+        "disco": 79,
+        "devoto": 79,
+        "geant": 107,
+        "eldorado": 80,
+        "revoltijo": 78
+      }
+    },
+    {
+      "name": "Dulce de leche Conaprole 500 g",
+      "ean": "7730105005114",
+      "gdu": "dulce-de-leche-conaprole-500-g/220376",
+      "eldorado": true,
+      "revoltijo": null,
+      "prices": {
+        "disco": 135,
+        "devoto": 135,
+        "geant": 133,
+        "eldorado": 137
+      }
+    },
+    {
+      "name": "Café Chaná molido 250 g",
+      "ean": "7730109012323",
+      "gdu": "cafe-molido-el-chana-250-g/640450",
+      "eldorado": true,
+      "revoltijo": null,
+      "prices": {
+        "disco": 418,
+        "devoto": 418,
+        "geant": 418,
+        "eldorado": 350
+      }
+    }
   ],
   "dropped": {
     "Harina Primor": "no gtin on Disco page",

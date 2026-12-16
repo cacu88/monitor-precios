@@ -1,0 +1,37 @@
+# Daily price check. Runs outside Vercel: ~35 polite requests take ~20–30 s, too long for a
+# Hobby function. Secrets (repo Settings → Secrets and variables → Actions):
+#   DATABASE_URL, DATABASE_AUTH_TOKEN (Turso)  — TELEGRAM_* added in stage 3.
+# Migrations are NOT run here on purpose: the owner runs `bun run prod:migrate` before pushing
+# schema changes. Tests run first so broken code never writes data.
+# Note: GitHub disables scheduled workflows after 60 days without repository activity;
+# re-enable it from the Actions tab (README explains).
+name: scrape
+
+on:
+  schedule:
+    - cron: '0 9 * * *' # 06:00 Montevideo (UTC-3). GitHub may start it late; the date is computed in Montevideo time.
+  workflow_dispatch:
+
+concurrency:
+  group: scrape # never two runs at once (a manual run waits for the scheduled one)
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  scrape:
+    if: github.ref == 'refs/heads/main' # manual runs from other branches don't get the real DB
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: bun test
+      - run: bun run scrape
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_AUTH_TOKEN: ${{ secrets.DATABASE_AUTH_TOKEN }}
