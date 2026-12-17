@@ -98,6 +98,12 @@ export const scrapeRuns = sqliteTable('scrape_runs', {
   trigger: text('trigger').notNull().default('manual'), // schedule | manual | workflow_dispatch | local | admin | vercel-cron
 });
 
+/** Owner-level settings, e.g. alert_stores = "revoltijo,eldorado" ('' = every store). See src/lib/settings.ts. */
+export const settings = sqliteTable('settings', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+});
+
 /** Admin login attempts per hashed IP (in the DB so the lockout works across Vercel instances). */
 export const loginFailures = sqliteTable(
   'login_failures',

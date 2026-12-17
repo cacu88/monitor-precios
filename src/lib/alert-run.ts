@@ -4,6 +4,7 @@ import { alertsSent, listings, priceChecks, products } from '../db/schema';
 import { evaluateAlerts, type Alert, type AlertConfig, type CheckRow } from './alerts';
 import { formatCents } from './money';
 import { escapeHtml, MAX_MESSAGE } from './telegram';
+import { getAlertStores } from './settings';
 import { isStoreId, STORES } from './stores';
 import type { Currency } from './types';
 import { minusDays } from './dates';
@@ -23,8 +24,9 @@ export type PendingAlert = Alert & {
 
 export type QueuedAlert = PendingAlert & { id: number; checkedOn: string };
 
-/** Alerts for listings checked on `checkedOn` (pure rules in alerts.ts applied to each history). */
+/** Alerts for listings checked on `checkedOn`, only in the owner's alert stores (pure rules in alerts.ts applied to each history). */
 export async function computeAlerts(db: Db, checkedOn: string, cfg = ALERT_DEFAULTS): Promise<PendingAlert[]> {
+  const stores = await getAlertStores(db);
   const rows = await db
     .select({
       listingId: listings.id,
@@ -43,7 +45,7 @@ export async function computeAlerts(db: Db, checkedOn: string, cfg = ALERT_DEFAU
     .from(priceChecks)
     .innerJoin(listings, eq(listings.id, priceChecks.listingId))
     .innerJoin(products, eq(products.id, listings.productId))
-    .where(and(eq(listings.active, true), gte(priceChecks.checkedOn, minusDays(checkedOn, cfg.historyDays))))
+    .where(and(eq(listings.active, true), gte(priceChecks.checkedOn, minusDays(checkedOn, cfg.historyDays)), stores ? inArray(listings.store, [...stores]) : undefined))
     .orderBy(asc(priceChecks.listingId), asc(priceChecks.checkedOn));
 
   const byListing = new Map<number, typeof rows>();
@@ -73,14 +75,20 @@ export async function queueAlerts(db: Db, checkedOn: string, alerts: PendingAler
   return inserted.length;
 }
 
-/** Unsent alerts of the last `resendDays` days (older ones are stale: never sent). */
+/**
+ * Unsent alerts of the last `resendDays` days (older ones are stale: never sent), except those of
+ * stores the owner turned off after they were queued.
+ */
 export async function pendingAlerts(db: Db, today: string, resendDays = ALERT_DEFAULTS.resendDays): Promise<QueuedAlert[]> {
   const rows = await db
     .select()
     .from(alertsSent)
     .where(and(isNull(alertsSent.sentAt), gte(alertsSent.checkedOn, minusDays(today, resendDays))))
     .orderBy(asc(alertsSent.checkedOn), asc(alertsSent.id));
-  return rows.map((r) => ({ ...(JSON.parse(r.payload) as PendingAlert), id: r.id, checkedOn: r.checkedOn }));
+  const stores = await getAlertStores(db);
+  return rows
+    .map((r) => ({ ...(JSON.parse(r.payload) as PendingAlert), id: r.id, checkedOn: r.checkedOn }))
+    .filter((a) => !stores || (isStoreId(a.store) && stores.has(a.store)));
 }
 
 const dmy = (day: string) => day.split('-').reverse().join('/');

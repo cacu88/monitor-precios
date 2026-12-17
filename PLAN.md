@@ -183,3 +183,9 @@ Deploy order: prod:migrate BEFORE pushing.
 Replaces the owner's launchd job (removed). 11:00 UTC (Hobby: fires anywhere in that hour), after the GitHub
 run. runCron(): onlyStores, lock only against other cron runs (Vercel may deliver twice, never retries),
 alerts queued and sent if TELEGRAM_* are set in Vercel. Nothing read → 502. No migration.
+
+## 2026-12-17 — Telegram alerts only for the owner's stores
+settings table (migration 0006, key/value): alert_stores, edited in /admin ("Avisos de Telegram"). Separate from
+the visitors' "Mis tiendas" cookie (the daily job can't read cookies). Filtered when computing AND when sending
+(pending ones of a store turned off later). '' / missing = every store; choosing none is refused.
+Also silences "failing" alerts of the other stores. Deploy order: prod:migrate BEFORE pushing.

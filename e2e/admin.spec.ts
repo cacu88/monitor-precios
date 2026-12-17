@@ -17,6 +17,23 @@ test('login: wrong password is refused, the right one opens the admin', async ({
   await expect(page).toHaveURL(/\/admin\/login$/);
 });
 
+test('Telegram alerts: choose the stores; none is refused', async ({ page }) => {
+  await login(page);
+  const box = page.getByTestId('alert-stores');
+  await expect(box).toContainText('todas las tiendas');
+  await box.locator('summary').click();
+  for (const name of ['Disco', 'Devoto', 'Geant']) await box.getByLabel(name).uncheck();
+  await box.getByRole('button', { name: 'Guardar avisos' }).click();
+  await expect(page.getByRole('status')).toHaveText('Avisos guardados.');
+  await expect(box.locator('summary')).toHaveText('Avisos de Telegram: El Dorado, El Revoltijo');
+
+  await box.locator('summary').click();
+  for (const name of ['El Dorado', 'El Revoltijo']) await box.getByLabel(name).uncheck();
+  await box.getByRole('button', { name: 'Guardar avisos' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Elegí al menos una tienda.');
+  await expect(box.locator('summary')).toContainText('El Dorado, El Revoltijo');
+});
+
 test('add a store to a product with search and preview (fake El Revoltijo)', async ({ page }) => {
   await login(page);
   await page.getByRole('link', { name: /Arroz Blue Patna 1 kg/ }).click();

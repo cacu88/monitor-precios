@@ -7,6 +7,7 @@ import { migrate } from 'drizzle-orm/libsql/migrator';
 import { createDb, type Db } from '../src/db';
 import { alertsSent, listings, products } from '../src/db/schema';
 import { buildMessages, computeAlerts, deliverAlerts, pendingAlerts, queueAlerts, type QueuedAlert } from '../src/lib/alert-run';
+import { getAlertStores, setAlertStores } from '../src/lib/settings';
 import { saveCheck } from '../src/lib/scrape';
 import { escapeHtml, sendTelegram } from '../src/lib/telegram';
 
@@ -47,6 +48,30 @@ describe('alert outbox', () => {
     const alerts = await computeAlerts(db, '2026-12-17');
     expect(alerts.map((a) => [a.store, a.type]).sort()).toEqual([['disco', 'below_my_price'], ['disco', 'price_drop'], ['eldorado', 'out_of_stock']]);
     expect(await computeAlerts(db, '2026-12-18')).toEqual([]);
+  });
+
+  test('alert stores: only the chosen ones are queued, and ones turned off later are not sent', async () => {
+    for (const id of [disco, eldorado]) {
+      await ok(id, '2026-12-16', 21000);
+      await ok(id, '2026-12-17', 18000);
+    }
+    await setAlertStores(db, ['eldorado']);
+    expect(new Set((await computeAlerts(db, '2026-12-17')).map((a) => a.store))).toEqual(new Set(['eldorado']));
+    await queueDay('2026-12-17');
+    await setAlertStores(db, ['disco']);
+    const sent: string[] = [];
+    expect(await deliverAlerts(db, '2026-12-17', async (t) => void sent.push(t))).toEqual({ sent: 0, pending: 0 });
+    expect(sent).toEqual([]);
+  });
+
+  test('alert stores setting: default and all = null; none or unknown is refused and keeps the last one', async () => {
+    expect(await getAlertStores(db)).toBeNull();
+    expect(await setAlertStores(db, ['revoltijo', 'nope'])).toBe(true);
+    expect(await setAlertStores(db, [])).toBe(false);
+    expect(await setAlertStores(db, ['nope'])).toBe(false);
+    expect(await getAlertStores(db)).toEqual(new Set(['revoltijo']));
+    expect(await setAlertStores(db, ['disco', 'devoto', 'geant', 'eldorado', 'revoltijo'])).toBe(true);
+    expect(await getAlertStores(db)).toBeNull();
   });
 
   test('queue is idempotent per listing/type/day', async () => {
