@@ -1,4 +1,5 @@
 import { formatCents } from './money';
+import { parseSize, unitPrice, type Size, type UnitPrice } from './sizes';
 import { daysBetween, minusDays } from './dates';
 import { isStoreId, STORES, type StoreId } from './stores';
 import type { Currency, ErrorKind, Stock } from './types';
@@ -42,6 +43,8 @@ export type ProductSummary = {
   savingsCents: number | null; // priciest − cheapest among my stores (null with fewer than 2)
   targetGapCents: number | null; // cheapest − target; ≤ 0 = target reached
   verdict: Verdict;
+  size: Size | null; // from the product name ("1 kg", "500 g", "6 x 1,5 L")
+  unit: UnitPrice | null; // cheapest price per kg / L / unit
   failing: number; // active listings whose latest check failed
   spark: (number | null)[]; // cheapest competitor per day, SPARK_DAYS long, oldest first
 };
@@ -97,6 +100,7 @@ export function summarizeProduct(
     .filter((l) => l.productId === product.id && l.active)
     .sort((a, b) => storeOrder(a.store) - storeOrder(b.store));
   const statuses = active.map((l) => listingStatus(l, checks, product.currency, today));
+  const size = parseSize(product.name);
   const mine = statuses.filter((s) => s.comparable && (!myStores || myStores.has(s.listing.store)));
   let cheapest: ListingStatus | null = null;
   let priciest: ListingStatus | null = null;
@@ -115,6 +119,8 @@ export function summarizeProduct(
     savingsCents: mine.length >= 2 ? priciest!.lastOk!.priceCents! - cheapestCents! : null,
     targetGapCents: product.myPriceCents != null && cheapestCents != null ? cheapestCents - product.myPriceCents : null,
     verdict: verdictFor(product.myPriceCents, cheapestCents),
+    size,
+    unit: cheapestCents != null ? unitPrice(cheapestCents, size) : null,
     failing: statuses.filter((s) => s.last && !s.last.ok).length,
     spark: dailyMin(
       active.filter((l) => !myStores || myStores.has(l.store)).map((l) => l.id),

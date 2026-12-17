@@ -4,7 +4,8 @@ import Sparkline from '../components/Sparkline.astro';
 import { getDb } from '../db';
 import { shortDay, todayInMontevideo } from '../lib/dates';
 import { verdictText } from '../lib/dashboard';
-import { formatCents } from '../lib/money';
+import { formatCents, formatUnitPrice } from '../lib/money';
+import { bestValue } from '../lib/sizes';
 import { lastCheckDay, loadDashboard } from '../lib/queries';
 import { buildMessages } from '../lib/alert-run';
 import { sampleAlerts } from '../lib/alert-sample';
@@ -16,6 +17,7 @@ const today = todayInMontevideo();
 Astro.response.headers.set('Cache-Control', 'private, no-store'); // depends on the visitor's cookies
 const { myStores, list } = readPrefs(Astro.cookies);
 const [rows, last] = await Promise.all([loadDashboard(db, today, myStores), lastCheckDay(db)]);
+const best = bestValue(rows.map((r) => ({ id: r.product.id, name: r.product.name, unit: r.unit, currency: r.product.currency })));
 const inList = rows.filter((r) => list.has(r.product.id)).length; // deleted products don't count
 const stores = new Set(rows.flatMap((r) => r.listings.map((l) => l.storeName)));
 const tone = { good: 'text-emerald-700', bad: 'text-red-700', neutral: 'text-stone-500' };
@@ -62,10 +64,11 @@ const steps = [
             return (
               <tr class="hover:bg-stone-50" data-testid="product-row">
                 <td class="px-3 py-2"><a href={`/producto/${r.product.id}`} class="font-medium text-stone-900 underline-offset-2 hover:underline">{r.product.name}</a>
+                  {best.has(r.product.id) && <span class="block text-xs text-emerald-700" data-testid="best-value">✓ conviene esta presentación (por {r.unit!.per})</span>}
                   {r.failing > 0 && <span class="block text-xs text-amber-700 sm:hidden">⚠ {r.failing} con error</span>}
                 </td>
                 <td class="px-3 py-2 text-right tabular-nums">
-                  {c ? <>{formatCents(c.priceCents!, c.currency!)}<span class="block text-xs text-stone-500">{r.cheapest!.storeName}{r.tiedWithCheapest > 0 && ` y ${r.tiedWithCheapest} más`}</span></> : '—'}
+                  {c ? <>{formatCents(c.priceCents!, c.currency!)}<span class="block text-xs text-stone-500">{r.cheapest!.storeName}{r.tiedWithCheapest > 0 && ` y ${r.tiedWithCheapest} más`}</span>{r.unit && <span class="block text-xs text-stone-500" data-testid="unit-price">{formatUnitPrice(r.unit, r.product.currency)}</span>}</> : '—'}
                 </td>
                 <td class={`px-3 py-2 ${tone[v.tone]}`}><span aria-hidden="true">{v.icon}</span> <span class="whitespace-nowrap">{v.short}</span><span class="hidden sm:inline">{v.rest}</span></td>
                 <td class="hidden px-3 py-2 sm:table-cell"><Sparkline values={r.spark} label={`Precio más bajo en tus tiendas, últimos 30 días`} /></td>

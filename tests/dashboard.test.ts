@@ -18,6 +18,10 @@ describe('summarizeProduct', () => {
     expect(s.listings.map((l) => l.listing.store)).toEqual(['disco', 'eldorado']);
     expect(s.cheapest?.listing.store).toBe('eldorado');
     expect(s.savingsCents).toBe(500);
+    expect(s.unit).toBeNull(); // "Yerba": no size in the name
+    const half = summarizeProduct({ ...product, name: 'Yerba 1/2 kg' }, [L(1, 'disco')], [ok(1, today, 10000)], today);
+    expect(half.unit).toEqual({ cents: 20000, per: 'kg' });
+
     expect(s.targetGapCents).toBe(500);
     expect(s.verdict).toBe('above-target');
     expect(s.tiedWithCheapest).toBe(0);

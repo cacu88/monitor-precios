@@ -70,3 +70,8 @@ export function formatCents(cents: number, currency: Currency = 'UYU'): string {
   const frac = cents % 100;
   return `${sign} ${int}${frac ? ',' + String(frac).padStart(2, '0') : ''}`;
 }
+
+/** "$ 52/kg", "$ 1.290/L", "$ 13/u". */
+export function formatUnitPrice(u: { cents: number; per: string }, currency: Currency = 'UYU'): string {
+  return `${formatCents(u.cents, currency)}/${u.per}`;
+}

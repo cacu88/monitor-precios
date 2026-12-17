@@ -5,7 +5,8 @@ import Base from '../layouts/Base.astro';
 import MyStores from '../components/MyStores.astro';
 import { getDb } from '../db';
 import { todayInMontevideo } from '../lib/dates';
-import { formatCents } from '../lib/money';
+import { formatCents, formatUnitPrice } from '../lib/money';
+import { bestValue } from '../lib/sizes';
 import { loadDashboard } from '../lib/queries';
 import { computeBasket, MAX_QTY, readPrefs } from '../lib/shopper';
 
@@ -14,6 +15,7 @@ const today = todayInMontevideo();
 const { myStores, list } = readPrefs(Astro.cookies);
 const rows = await loadDashboard(getDb(), today, myStores);
 const basket = computeBasket(rows, list);
+const best = bestValue(rows.map((r) => ({ id: r.product.id, name: r.product.name, unit: r.unit, currency: r.product.currency })));
 const money = (c: number) => formatCents(c, 'UYU');
 ---
 <Base title="Mi lista · Monitor de precios">
@@ -33,9 +35,12 @@ const money = (c: number) => formatCents(c, 'UYU');
             <li class="flex items-center gap-3 px-4 py-2 text-sm">
               <input type="number" name={`qty_${r.product.id}`} min="0" max={MAX_QTY} value={list.get(r.product.id) ?? ''} placeholder="0"
                 aria-label={`Cantidad de ${r.product.name}`} class="w-16 rounded-md border border-stone-300 px-2 py-1 text-right tabular-nums" />
-              <a href={`/producto/${r.product.id}`} class="min-w-0 flex-1 truncate hover:underline">{r.product.name}</a>
+              <span class="min-w-0 flex-1">
+                <a href={`/producto/${r.product.id}`} class="block truncate hover:underline">{r.product.name}</a>
+                {best.has(r.product.id) && <span class="block text-xs text-emerald-700">✓ conviene esta presentación</span>}
+              </span>
               <span class="shrink-0 text-right tabular-nums text-stone-600">
-                {c ? <>{formatCents(c.priceCents!, c.currency!)} <span class="text-xs text-stone-500">{r.cheapest!.storeName}</span></> : <span class="text-xs text-stone-400">sin precio en tus tiendas</span>}
+                {c ? <>{formatCents(c.priceCents!, c.currency!)} <span class="text-xs text-stone-500">{r.cheapest!.storeName}</span>{r.unit && <span class="block text-xs text-stone-500">{formatUnitPrice(r.unit, r.product.currency)}</span>}</> : <span class="text-xs text-stone-400">sin precio en tus tiendas</span>}
               </span>
             </li>
           );

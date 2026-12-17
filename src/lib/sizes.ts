@@ -73,8 +73,12 @@ export function nameWords(name: string): string[] {
     .replace(/\p{M}/gu, '')
     .toLowerCase()
     .replace(/\(.*?\)/g, ' ') // store codes like "(GC1)"
+    .replace(/[-_]/g, ' ')
+    .replace(PACK, ' ')
+    .replace(PACK_AFTER, ' ')
+    .replace(SINGLE, ' ') // only the size goes: "8 años" vs "12 años" stay different, "500g" goes
     .split(/[^a-z0-9]+/)
-    .filter((w) => w.length > 1 && !FILLER.has(w) && !/^\d+$/.test(w) && !UNITS[w]);
+    .filter((w) => (w.length > 1 || /^\d$/.test(w)) && !FILLER.has(w) && !UNITS[w]);
 }
 
 /** Dice coefficient of the words (0..1): extra words on either side lower it ("Leche" vs "Leche descremada"). */
@@ -85,4 +89,34 @@ export function nameSimilarity(a: string, b: string): number {
   let common = 0;
   for (const w of A) if (B.has(w)) common++;
   return (2 * common) / (A.size + B.size);
+}
+
+export type UnitPrice = { cents: number; per: 'kg' | 'L' | 'u' };
+
+/** Price per kg / L / unit: what lets a 5 kg bag and a 1 kg bag be compared. */
+export function unitPrice(priceCents: number, size: Size | null): UnitPrice | null {
+  if (!size || size.amount <= 0) return null;
+  if (size.unit === 'g') return { cents: Math.round((priceCents * 1000) / size.amount), per: 'kg' };
+  if (size.unit === 'ml') return { cents: Math.round((priceCents * 1000) / size.amount), per: 'L' };
+  return { cents: Math.round(priceCents / size.amount), per: 'u' };
+}
+
+/**
+ * Presentations of the same product (same name words, same kind of unit, e.g. "Arroz Blue Patna 1 kg"
+ * and "… 500 g"): the ids of the cheapest per kg/L/u in each group of 2 or more.
+ */
+export function bestValue(items: { id: number; name: string; unit: UnitPrice | null; currency?: string }[]): Set<number> {
+  const groups = new Map<string, { id: number; cents: number }[]>();
+  for (const it of items) {
+    if (!it.unit) continue;
+    const key = `${nameWords(it.name).join(' ')}|${it.unit.per}|${it.currency ?? 'UYU'}`;
+    groups.set(key, [...(groups.get(key) ?? []), { id: it.id, cents: it.unit.cents }]);
+  }
+  const best = new Set<number>();
+  for (const g of groups.values()) {
+    if (g.length < 2) continue;
+    const min = Math.min(...g.map((x) => x.cents));
+    if (g.filter((x) => x.cents === min).length === 1) best.add(g.find((x) => x.cents === min)!.id); // a tie isn't a recommendation
+  }
+  return best;
 }

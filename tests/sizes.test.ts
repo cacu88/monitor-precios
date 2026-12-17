@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { formatSize, nameSimilarity, nameWords, parseSize, sameSize } from '../src/lib/sizes';
+import { bestValue, formatSize, nameSimilarity, nameWords, parseSize, sameSize, unitPrice } from '../src/lib/sizes';
+import { formatUnitPrice } from '../src/lib/money';
 
 const size = (n: string) => {
   const s = parseSize(n);
@@ -48,5 +49,38 @@ describe('names', () => {
     expect(nameSimilarity('Leche Conaprole 1 L', 'Leche descremada Conaprole 1 L')).toBeLessThan(1); // extra words count
     expect(nameSimilarity('Leche Conaprole 1 L', 'Leche Conaprole 1 L')).toBe(1);
     expect(nameSimilarity('Arroz Chef 1 kg', 'Yerba Canarias 1 kg')).toBe(0);
+  });
+});
+
+describe('price per kg / L / unit', () => {
+  test('unitPrice', () => {
+    expect(unitPrice(4700, parseSize('Pure De Papa Puritas 125Gr'))).toEqual({ cents: 37600, per: 'kg' });
+    expect(unitPrice(11000, parseSize('Aceite 900 ml'))).toEqual({ cents: 12222, per: 'L' });
+    expect(unitPrice(30000, parseSize('Agua 6 x 1,5 L'))).toEqual({ cents: 3333, per: 'L' });
+    expect(unitPrice(1300, parseSize('Huevos 12 u'))).toEqual({ cents: 108, per: 'u' });
+    expect(unitPrice(5000, null)).toBeNull();
+    expect(formatUnitPrice({ cents: 37600, per: 'kg' })).toBe('$ 376/kg');
+  });
+  test('bestValue: cheapest per kg among presentations of the same product', () => {
+    const u = (name: string, cents: number) => unitPrice(cents, parseSize(name));
+    const items = [
+      { id: 1, name: 'Arroz Blue Patna 1 kg', unit: u('1 kg', 6000) }, // $ 60/kg
+      { id: 2, name: 'Arroz Blue Patna 5 kg', unit: u('5 kg', 27500) }, // $ 55/kg
+      { id: 3, name: 'Arroz Blue Patna 500 g', unit: u('500 g', 3500) }, // $ 70/kg
+      { id: 4, name: 'Arroz Chef 1 kg', unit: u('1 kg', 5000) }, // another product: its own group, alone
+      { id: 5, name: 'Yerba Canarias 1 kg', unit: u('1 kg', 20000) },
+      { id: 6, name: 'Yerba Canarias 500 g', unit: u('500 g', 10000) }, // tie: no recommendation
+    ];
+    expect([...bestValue(items)]).toEqual([2]);
+  });
+  test('bestValue: only the size leaves the name; other numbers and the currency split groups', () => {
+    const u = (n: string, cents: number) => unitPrice(cents, parseSize(n));
+    // "500g" stuck to the number still groups with "1 kg".
+    expect([...bestValue([{ id: 1, name: 'Arroz Blue Patna 1 kg', unit: u('1 kg', 6000) }, { id: 2, name: 'Arroz Blue Patna 500g', unit: u('500g', 3500) }])]).toEqual([1]);
+    // 8 and 12 years are different products, not presentations.
+    expect(bestValue([{ id: 1, name: 'Whisky Old Par 8 años 1 L', unit: u('1 L', 90000) }, { id: 2, name: 'Whisky Old Par 12 años 1 L', unit: u('1 L', 120000) }]).size).toBe(0);
+    // Same name, pesos vs dollars: never compared.
+    expect(bestValue([{ id: 1, name: 'Arroz X 1 kg', unit: u('1 kg', 6000), currency: 'UYU' }, { id: 2, name: 'Arroz X 5 kg', unit: u('5 kg', 1500), currency: 'USD' }]).size).toBe(0);
+    expect(nameWords('Whisky Old Par 12 años 1 L')).toEqual(['whisky', 'old', 'par', '12', 'anos']);
   });
 });

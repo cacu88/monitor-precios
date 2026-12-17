@@ -161,3 +161,8 @@ baja de"); verdict: target reached / gap / savings vs priciest. "Mis tiendas" + 
 (mis_tiendas, mi_lista: "id:qty,…"), saved by POST /preferencias (checkOrigin; fixed return pages).
 /lista: per-store totals (missing items) + cheapest split + savings vs best complete store.
 Telegram alerts still cover every store (owner-level, not per visitor). Next: price per kg/L (sizes.ts).
+
+## 2026-12-17 — Price per kg / L / unit
+unitPrice(cheapest, parseSize(product name)) in summaries; shown on dashboard, product page (per store)
+and list. bestValue(): same name words + same unit kind, ≥2 presentations → cheapest per unit marked
+(ties: no mark). Tata evaluated and rejected: client-rendered, sitemap 404, VTEX host robots Disallow all.

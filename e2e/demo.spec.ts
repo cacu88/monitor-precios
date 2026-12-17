@@ -11,6 +11,7 @@ test('the public dashboard loads and a product shows its chart', async ({ page }
   await expect(yerba).toContainText('$ 195'); // El Dorado's new price
   await expect(yerba).toContainText('El Dorado');
   await expect(yerba).toContainText('en tu objetivo ($ 5 abajo)'); // target $ 200
+  await expect(yerba.getByTestId('unit-price')).toHaveText('$ 195/kg');
   await expect(rows.filter({ hasText: 'Arroz Blue Patna 1 kg' })).toContainText('1 con error');
 
   await yerba.getByRole('link', { name: 'Yerba Canarias 1 kg' }).click();
