@@ -3,6 +3,7 @@
 import { createDb } from '../src/db';
 import { PoliteClient } from '../src/lib/polite-client';
 import { runScrape } from '../src/lib/scrape';
+import { isStoreId } from '../src/lib/stores';
 import { buildMessages, computeAlerts, deliverAlerts, pendingAlerts, queueAlerts } from '../src/lib/alert-run';
 import { sendTelegram } from '../src/lib/telegram';
 
@@ -13,9 +14,19 @@ if (process.env.CI && !process.env.DATABASE_URL) {
 }
 const { db, client } = createDb();
 const started = Date.now();
-const trigger = process.env.GITHUB_EVENT_NAME ?? 'manual';
+const trigger = process.env.GITHUB_EVENT_NAME ?? process.env.SCRAPE_TRIGGER ?? 'manual';
+// SKIP_STORES=revoltijo in GitHub Actions: El Revoltijo refuses datacenter IPs, so it is checked
+// from the owner's own computer instead (see scripts/local-scrape.sh). Never retried from here.
+const skipList = (process.env.SKIP_STORES ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+const unknownStores = skipList.filter((s) => !isStoreId(s));
+if (unknownStores.length) {
+  console.error(`SKIP_STORES has unknown stores: ${unknownStores.join(', ')}`);
+  process.exit(1);
+}
+const skipStores = skipList.filter(isStoreId);
+if (skipStores.length) console.log(`skipping stores: ${skipStores.join(', ')}`);
 try {
-  const s = await runScrape({ db, client: new PoliteClient(), trigger, log: (l) => console.log(l) });
+  const s = await runScrape({ db, client: new PoliteClient(), trigger, skipStores, log: (l) => console.log(l) });
   console.log(
     `\n${s.checkedOn}: ${s.ok} ok, ${s.failed} failed ${JSON.stringify(s.byError)}, ${s.skipped} already ok today, ` +
       `${s.active} active, in ${Math.round((Date.now() - started) / 1000)} s`,

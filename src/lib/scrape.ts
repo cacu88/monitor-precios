@@ -1,9 +1,9 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, notInArray, sql } from 'drizzle-orm';
 import type { Db } from '../db';
 import { listings, priceChecks, scrapeRuns } from '../db/schema';
 import { todayInMontevideo } from './dates';
 import type { PoliteClient } from './polite-client';
-import { checkListing, isStoreId, safePageUrl, STORES } from './stores';
+import { checkListing, isStoreId, safePageUrl, STORES, type StoreId } from './stores';
 import type { CheckResult } from './types';
 
 export type ScrapeSummary = {
@@ -60,6 +60,8 @@ export async function runScrape(opts: {
   now?: () => Date;
   trigger?: string;
   log?: (line: string) => void;
+  /** Stores this runner must not contact (e.g. a store that refuses datacenter IPs). */
+  skipStores?: StoreId[];
 }): Promise<ScrapeSummary> {
   const { db, client } = opts;
   const now = opts.now ?? (() => new Date());
@@ -81,7 +83,7 @@ export async function runScrape(opts: {
       .select({ id: listings.id, store: listings.store, ref: listings.ref, pageUrl: listings.pageUrl, okToday: sql<number>`${priceChecks.id} is not null` })
       .from(listings)
       .leftJoin(priceChecks, and(eq(priceChecks.listingId, listings.id), eq(priceChecks.checkedOn, checkedOn), eq(priceChecks.ok, true)))
-      .where(eq(listings.active, true))
+      .where(opts.skipStores?.length ? and(eq(listings.active, true), notInArray(listings.store, opts.skipStores)) : eq(listings.active, true))
       .orderBy(listings.store, listings.id);
     summary.active = active.length;
 

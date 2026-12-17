@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Template: `bun run local:install` copies it to ~/Library/LaunchAgents with the real paths.
+     Runs once a day at 10:00; if the Mac was asleep, launchd runs it once when it wakes up. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.monitor-precios.scrape</string>
+  <key>ProgramArguments</key>
+  <array><string>/bin/bash</string><string>__PROJECT__/scripts/local-scrape.sh</string></array>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>10</integer><key>Minute</key><integer>0</integer></dict>
+  <key>StandardOutPath</key><string>__HOME__/Library/Logs/monitor-precios.log</string>
+  <key>StandardErrorPath</key><string>__HOME__/Library/Logs/monitor-precios.log</string>
+  <key>ProcessType</key><string>Background</string>
+</dict>
+</plist>

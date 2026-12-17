@@ -96,6 +96,10 @@ its own throwaway database and a fake store).
   their stock shows as unknown.
 - The same barcode isn't always the same product across chains, so matches are confirmed by
   the owner in the preview instead of trusted blindly.
+- El Revoltijo answers 403 to datacenter IPs, so GitHub Actions skips it (`SKIP_STORES`) instead
+  of insisting, and the owner's own computer checks it once a day (`scripts/local-scrape.sh`,
+  scheduled with launchd via `bun run local:install`). That run only checks what has no price yet
+  today, and its alerts go through the same outbox.
 - Tata and Tienda Inglesa are not included: one renders prices only in the browser, the other
   refuses automated requests.
 

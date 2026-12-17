@@ -55,6 +55,14 @@ const at = (iso: string) => () => new Date(iso);
 const rows = () => db.select().from(priceChecks).orderBy(asc(priceChecks.listingId));
 
 describe('runScrape', () => {
+  test('skipped stores are never contacted nor counted', async () => {
+    const c = client();
+    const s = await runScrape({ db, client: c.client, now: at('2026-12-17T09:00:00Z'), skipStores: ['eldorado'] });
+    expect(s).toMatchObject({ ok: 2, failed: 0, active: 2 });
+    expect(c.calls.some((u) => u.includes('eldorado'))).toBe(false);
+    const later = await runScrape({ db, client: client().client, now: at('2026-12-17T13:00:00Z') });
+    expect(later).toMatchObject({ ok: 1, skipped: 2 }); // the other runner then checks only what's missing
+  });
   test('checks every listing, one row per listing/day, run recorded', async () => {
     const s = await runScrape({ db, client: client().client, now: at('2026-12-17T09:00:00Z') });
     expect(s).toMatchObject({ checkedOn: '2026-12-17', ok: 3, failed: 0 });
