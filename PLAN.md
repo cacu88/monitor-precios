@@ -223,3 +223,9 @@ z-index: a crossed-out row is translucent (stacking context) and covered it.
 - Gaps re-searched: Disco/Devoto/Geant via the sitemap catalog (~75k refs) and El Dorado by name. 4 were missed because El Dorado uses another barcode than Disco (Shiva, Coqueiro, Palmolive, Noble): `backups/tiendas-faltantes.json`.
 - `load-products --append` also adds stores a product doesn't have yet (skips a ref another product uses).
 - `storeSizeFor`: "90gr Pack X3" (per bar) vs "330 GRS. (PACK X 3)" (whole pack): the pack count is tried when the plain reading doesn't match the product's size.
+
+## 2026-12-17 — Visual pass (UX/UI)
+- Layout: sticky header with a logo (favicon.svg, no emoji), pill nav on desktop, a bottom tab bar on phones (thumb reach), skip link, one focus ring.
+- Productos: search box (name/brand/size/type) and category chips, sticky on phones; one markup that is a table from md up and cards with store chips on phones (`.cmp` in global.css); lowest price as a green pill; badges as pills; unit prices from $ 100 in whole pesos.
+- Product page: "Más barato hoy" summary, stores as a list sorted by price (unknown stock no longer shown), chart below.
+- My stores: chips with checkboxes; list: shorter "Comprá en …" line, cards in the same style.

@@ -71,7 +71,8 @@ export function formatCents(cents: number, currency: Currency = 'UYU'): string {
   return `${sign} ${int}${frac ? ',' + String(frac).padStart(2, '0') : ''}`;
 }
 
-/** "$ 52/kg", "$ 1.290/L", "$ 13/u". */
+/** "$ 52/kg", "$ 1.290/L", "$ 12,50/u"; from $ 100 up, whole pesos ("$ 606/kg", not "$ 605,88/kg"). */
 export function formatUnitPrice(u: { cents: number; per: string }, currency: Currency = 'UYU'): string {
-  return `${formatCents(u.cents, currency)}/${u.per}`;
+  const cents = u.cents >= 10000 ? Math.round(u.cents / 100) * 100 : u.cents;
+  return `${formatCents(cents, currency)}/${u.per}`;
 }

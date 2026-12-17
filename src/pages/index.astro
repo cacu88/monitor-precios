@@ -48,7 +48,7 @@ const anyDone = lines.some((l) => done.has(l.id));
 const addable = rows.filter((r) => !list.has(r.product.id));
 const example = rows.filter((r) => r.cheapest && r.product.currency === 'UYU').slice(0, 5);
 const dateText = new Intl.DateTimeFormat('es-UY', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${today}T12:00:00Z`));
-const small = 'rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm hover:bg-stone-50';
+const small = 'min-h-10 rounded-lg border border-stone-300 bg-white px-4 text-sm font-medium text-stone-700 shadow-sm hover:bg-stone-50';
 const pen = 'h-8 min-w-8 cursor-pointer rounded border border-current px-2 text-lg leading-none disabled:opacity-30';
 ---
 <Base title="Mi lista de compras · Monitor de precios" current="lista">
@@ -62,7 +62,7 @@ const pen = 'h-8 min-w-8 cursor-pointer rounded border border-current px-2 text-
         </header>
         {where.length > 0 && (
           <p class="sheet-text" data-testid="where">
-            {where.length === 1 ? <>Lo más barato: todo en <strong>{whereText}</strong>.</> : <>Para pagar menos, repartí la compra entre <strong>{whereText}</strong>: cada cosa está anotada debajo de la tienda donde sale menos.</>}
+            {where.length === 1 ? <>Lo más barato: todo en <strong>{whereText}</strong>.</> : <>Comprá en <strong>{whereText}</strong> para pagar menos.</>}
           </p>
         )}
 
@@ -155,15 +155,15 @@ const pen = 'h-8 min-w-8 cursor-pointer rounded border border-current px-2 text-
     <div class="mt-6 space-y-4">
       <MyStores selected={myStores} back="lista" />
       {basket.stores.length > 0 && (
-        <section class="rounded-lg border border-stone-200 bg-white p-4" data-testid="store-totals">
+        <section class="rounded-xl border border-stone-200 bg-white p-4 shadow-sm" data-testid="store-totals">
           <h2 class="text-sm font-semibold text-stone-700">Si comprás todo en una sola tienda</h2>
-          <ul class="mt-2 space-y-1.5 text-sm">
+          <ul class="mt-2 divide-y divide-stone-100 text-sm">
             {basket.stores.map((s) => (
-              <li class="flex items-baseline justify-between gap-2">
-                <span class="shrink-0">{s.name}{s === bestSingle && <span class="ml-1 text-xs text-emerald-700">✓ la más barata con todo</span>}</span>
-                <span class="text-right tabular-nums">
+              <li class={`-mx-2 flex items-baseline justify-between gap-2 rounded-lg px-2 py-2 ${s === bestSingle ? 'bg-emerald-50' : ''}`}>
+                <span class="shrink-0">{s.name}{s === bestSingle && <span class="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">la más barata con todo</span>}</span>
+                <span class="text-right font-medium tabular-nums">
                   {money(s.totalCents)}
-                  {s.missing.length > 0 && <span class="block text-xs text-amber-700">le {s.missing.length === 1 ? 'falta' : 'faltan'}: {s.missing.join(', ')}</span>}
+                  {s.missing.length > 0 && <span class="block text-xs font-normal text-amber-700">le {s.missing.length === 1 ? 'falta' : 'faltan'}: {s.missing.join(', ')}</span>}
                 </span>
               </li>
             ))}

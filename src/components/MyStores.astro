@@ -7,20 +7,23 @@ const { selected, back } = Astro.props;
 const all = Object.values(STORES);
 const summary = selected ? all.filter((s) => selected.has(s.id)).map((s) => s.name).join(', ') : 'todas';
 ---
-<details class="rounded-lg border border-stone-200 bg-white px-4 py-2 text-sm" data-testid="my-stores">
-  <summary class="cursor-pointer"><span class="font-medium">Mis tiendas:</span> {summary}</summary>
-  <form method="post" action="/preferencias" class="mt-2 space-y-2 pb-1">
+<details class="group rounded-xl border border-stone-300 bg-white text-sm shadow-sm open:shadow-md" data-testid="my-stores">
+  <summary class="chev flex min-h-11 cursor-pointer items-center gap-2 px-4 py-2">
+    <svg viewBox="0 0 24 24" class="h-4 w-4 shrink-0 text-stone-500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h16l-1.5-5h-13zM5 10v9h14v-9M10 19v-5h4v5" /></svg>
+    <span class="min-w-0 truncate"><span class="font-medium">Mis tiendas:</span> {summary}</span>
+  </summary>
+  <form method="post" action="/preferencias" class="space-y-3 border-t border-stone-100 px-4 pb-4 pt-3">
     <input type="hidden" name="kind" value="stores" />
     <input type="hidden" name="back" value={back} />
     <p class="text-xs text-stone-500">Marcá dónde podés comprar: el "más barato" y la lista se calculan solo con esas.</p>
-    <div class="flex flex-wrap gap-x-4 gap-y-1">
+    <div class="flex flex-wrap gap-2">
       {all.map((s) => (
-        <label class="flex items-center gap-1.5">
-          <input type="checkbox" name="store" value={s.id} checked={!selected || selected.has(s.id)} />
+        <label class="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-stone-200 px-3 has-[:checked]:border-emerald-600 has-[:checked]:bg-emerald-50">
+          <input type="checkbox" name="store" value={s.id} checked={!selected || selected.has(s.id)} class="h-4 w-4 accent-emerald-700" />
           {s.name}{s.city && <span class="text-stone-400">({s.city})</span>}
         </label>
       ))}
     </div>
-    <button class="rounded-md border border-stone-300 px-3 py-1 hover:bg-stone-50">Guardar</button>
+    <button class="min-h-10 rounded-lg bg-stone-900 px-4 font-medium text-white hover:bg-stone-800">Guardar</button>
   </form>
 </details>

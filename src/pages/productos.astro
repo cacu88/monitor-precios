@@ -32,6 +32,7 @@ const lowest = (r: (typeof rows)[number]) => {
 };
 // Grouped by type ("Arroz", "Pulpa de tomate"): the brands of one thing next to each other.
 const fold = (k: string) => k.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+const slug = (k: string) => fold(k).replace(/[^a-z0-9]+/g, '-');
 const byKind = new Map<string, { title: string; rows: typeof rows }>();
 for (const r of rows) {
   const title = kindOf(r.product) || 'Otros';
@@ -50,72 +51,95 @@ const steps = [
 ];
 ---
 <Base title="Productos · Monitor de precios" current="productos">
-  <section class="mb-6">
-    <h1 class="text-2xl font-bold tracking-tight">¿Dónde está más barato hoy?</h1>
+  <section class="mb-5">
+    <h1 class="text-2xl font-bold tracking-tight sm:text-3xl">¿Dónde está más barato hoy?</h1>
     <p class="mt-1 max-w-2xl text-stone-600">
-      {rows.length} productos de supermercado en {stores.size} tiendas ({[...stores].join(', ')}), revisados una vez por día.
+      {rows.length} productos en {stores.size} supermercados, revisados todas las mañanas. El precio más bajo de cada uno va <span class="cmp-cheap rounded px-1.5 py-0.5 text-sm">en verde</span>.
     </p>
-    <p class="mt-2 text-sm text-stone-500">
+    <p class="mt-2 flex items-center gap-1.5 text-sm text-stone-500">
+      {last && <span class={`inline-block h-2 w-2 rounded-full ${last.day === today ? 'bg-emerald-500' : 'bg-amber-500'}`} aria-hidden="true"></span>}
       {last ? <>Precios del {shortDay(last.day)}{last.day === today && ' (hoy)'}: {last.ok} leídos{last.failed > 0 && `, ${last.failed} con error`}</> : 'Todavía no hubo ninguna revisión.'}
     </p>
-    <div class="mt-3 max-w-2xl"><MyStores selected={myStores} back="productos" /></div>
   </section>
 
+  {rows.length > 0 && <div class="mb-3 md:max-w-md"><MyStores selected={myStores} back="productos" /></div>}
+  {rows.length > 0 && (
+    <div class="sticky top-14 z-20 -mx-4 mb-4 space-y-3 border-b border-stone-200/70 bg-stone-100/95 px-4 py-3 backdrop-blur md:static md:mx-0 md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
+      <div class="flex flex-col gap-3 md:flex-row md:items-start">
+        <label class="relative block md:w-80">
+          <span class="sr-only">Buscar un producto</span>
+          <svg viewBox="0 0 24 24" class="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-stone-400" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+          <input type="search" data-search placeholder="Buscar: arroz, Conaprole, 1 kg…" autocomplete="off" class="h-11 w-full rounded-xl border border-stone-300 bg-white pl-10 pr-3 text-base shadow-sm placeholder:text-stone-400 focus:border-emerald-600 md:text-sm" />
+        </label>
+      </div>
+      <nav aria-label="Categorías" class="-mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0">
+        {groups.map((g) => (
+          <a href={`#tipo-${slug(g.title)}`} data-chip={slug(g.title)} class="shrink-0 rounded-full border border-stone-300 bg-white px-3 py-1.5 text-sm text-stone-700 hover:border-stone-400 hover:text-stone-900">{g.title}</a>
+        ))}
+      </nav>
+    </div>
+  )}
+
   {rows.length === 0 ? (
-    <p class="rounded-lg border border-dashed border-stone-300 p-8 text-center text-stone-500">No hay productos cargados.</p>
+    <p class="rounded-xl border border-dashed border-stone-300 p-8 text-center text-stone-500">No hay productos cargados.</p>
   ) : (
-    <div class="overflow-x-auto rounded-lg border border-stone-200 bg-white" data-testid="compare">
-      <table class="w-full text-sm">
-        <thead class="bg-stone-100 text-xs uppercase tracking-wide text-stone-500">
+    <div class="overflow-hidden rounded-xl border border-stone-200 bg-white shadow-sm md:overflow-visible" data-testid="compare">
+      <table class="cmp w-full text-sm">
+        <thead class="text-xs font-medium text-stone-500">
           <tr>
-            <th class="sticky left-0 bg-stone-100 px-3 py-2 text-left">Producto</th>
-            {cols.map((s) => (
-              <th class="px-3 py-2 text-right" data-testid="store-col" data-mine={isMine(s) ? '' : undefined}>
-                {STORES[s].name}{isMine(s) && <span class="block font-normal normal-case tracking-normal text-stone-400">mi tienda</span>}
+            <th class="sticky top-14 z-10 rounded-tl-xl border-b border-stone-200 bg-white/95 px-4 py-3 text-left backdrop-blur">Producto</th>
+            {cols.map((s, i) => (
+              <th class={`sticky top-14 z-10 border-b border-stone-200 bg-white/95 px-3 py-3 text-right backdrop-blur ${i === cols.length - 1 ? 'rounded-tr-xl' : ''}`} data-testid="store-col" data-mine={isMine(s) ? '' : undefined}>
+                {STORES[s].name}{isMine(s) && <span class="block font-normal text-emerald-700">mi tienda</span>}
               </th>
             ))}
           </tr>
         </thead>
         {groups.map((g) => (
-        <tbody class="divide-y divide-stone-100 border-t border-stone-200" data-testid="kind-group">
-          <tr class="bg-stone-50">
-            <th colspan={cols.length + 1} class="px-3 pb-1 pt-3 text-left text-sm font-semibold text-stone-800"><span class="sticky left-3">{g.title} <span class="font-normal text-stone-400">· {g.rows.length}</span></span></th>
-          </tr>
-          {g.rows.map((r) => {
-            const v = verdictText(r);
-            const low = lowest(r);
-            const by = new Map(r.listings.map((l) => [l.listing.store, l]));
-            return (
-              <tr class="hover:bg-stone-50" data-testid="product-row">
-                <td class="sticky left-0 min-w-40 max-w-64 bg-white px-3 py-2"><a href={`/producto/${r.product.id}`} class="font-medium text-stone-900 underline-offset-2 hover:underline">{r.product.name}</a>
-                  {r.unit && r.cheapest && <span class="block text-xs text-stone-500" data-testid="unit-price">{formatUnitPrice(r.unit, r.product.currency)} en {r.cheapest!.storeName}</span>}
-                  {bestKind.has(r.product.id) ? (
-                    <span class="block text-xs text-emerald-700" data-testid="best-of-kind">✓ el más barato por {r.unit!.per} de {kindOf(r.product).toLowerCase()} ({bestKind.get(r.product.id)})</span>
-                  ) : best.has(r.product.id) && <span class="block text-xs text-emerald-700" data-testid="best-value">✓ conviene esta presentación (por {r.unit!.per})</span>}
-                  {r.product.myPriceCents != null && <span class={`block text-xs ${tone[v.tone]}`}>{v.icon} {v.short}{v.rest}</span>}
-                </td>
-                {cols.map((s) => {
-                  const l = by.get(s);
-                  const c = l?.lastOk;
-                  if (!l) return <td class="px-3 py-2 text-right text-stone-300" data-store={s}>—</td>;
-                  if (!c) return <td class="px-3 py-2 text-right text-xs text-amber-700" data-store={s}>{l.last ? '⚠ error' : 'sin leer'}</td>;
-                  const cheap = l.comparable && c.priceCents === low;
-                  return (
-                    <td class={`px-3 py-2 text-right tabular-nums ${cheap ? 'font-semibold text-emerald-700' : l.comparable ? '' : 'text-stone-400'}`} data-store={s} data-cheapest={cheap ? '' : undefined}>
-                      {cheap && <span aria-label="el más barato">✓ </span>}{formatCents(c.priceCents!, c.currency!)}
-                      {l.sizeMismatch ? <span class="block text-xs font-normal">otro tamaño</span>
-                        : !l.fresh ? <span class="block text-xs font-normal">del {shortDay(c.checkedOn)}</span>
-                        : c.stock === 'out' && <span class="block text-xs font-normal text-amber-700">sin stock</span>}
-                      {l.last && !l.last.ok && <span class="block text-xs font-normal text-amber-700">⚠ error hoy</span>}
-                    </td>
-                  );
-                })}
-              </tr>
-            );
-          })}
-        </tbody>
+          <tbody class="divide-y divide-stone-100" data-testid="kind-group" data-group>
+            <tr>
+              <th colspan={cols.length + 1} id={`tipo-${slug(g.title)}`} class="scroll-mt-44 border-y border-stone-200 bg-stone-50 px-4 py-2 text-left text-sm font-semibold text-stone-800 md:scroll-mt-28">{g.title} <span class="font-normal text-stone-400">· {g.rows.length}</span></th>
+            </tr>
+            {g.rows.map((r) => {
+              const v = verdictText(r);
+              const low = lowest(r);
+              const by = new Map(r.listings.map((l) => [l.listing.store, l]));
+              return (
+                <tr class="transition-colors hover:bg-stone-50/70" data-testid="product-row" data-name={fold(`${r.product.name} ${g.title}`)}>
+                  <td class="cmp-name px-4 py-3 align-top">
+                    <a href={`/producto/${r.product.id}`} class="font-medium text-stone-900 underline-offset-2 hover:underline">{r.product.name}</a>
+                    {r.unit && r.cheapest && <span class="block text-xs text-stone-500" data-testid="unit-price">{formatUnitPrice(r.unit, r.product.currency)} en {r.cheapest.storeName}</span>}
+                    <span class="mt-1 flex flex-wrap gap-1 empty:hidden">
+                      {bestKind.has(r.product.id) ? (
+                        <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[0.6875rem] font-medium text-emerald-800" data-testid="best-of-kind" title={`El más barato por ${r.unit!.per} entre ${bestKind.get(r.product.id)} de ${kindOf(r.product).toLowerCase()}`}>★ El mejor por {r.unit!.per} de {kindOf(r.product).toLowerCase()}</span>
+                      ) : best.has(r.product.id) && <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[0.6875rem] font-medium text-emerald-800" data-testid="best-value">Conviene esta presentación (por {r.unit!.per})</span>}
+                      {r.product.myPriceCents != null && <span class={`rounded-full bg-stone-100 px-2 py-0.5 text-[0.6875rem] font-medium ${tone[v.tone]}`}>{v.icon} {v.short}{v.rest}</span>}
+                    </span>
+                  </td>
+                  {cols.map((s) => {
+                    const l = by.get(s);
+                    const c = l?.lastOk;
+                    const base = 'px-3 py-3 text-right align-top tabular-nums';
+                    if (!l) return <td class={`${base} text-stone-300`} data-store={s} data-label={STORES[s].name} data-empty><span aria-label="no lo vende">—</span></td>;
+                    if (!c) return <td class={`${base} text-xs text-amber-700`} data-store={s} data-label={STORES[s].name}>{l.last ? '⚠ error' : 'sin leer'}</td>;
+                    const cheap = l.comparable && c.priceCents === low;
+                    return (
+                      <td class={`${base} ${cheap ? '' : l.comparable ? 'text-stone-800' : 'text-stone-400'}`} data-store={s} data-label={STORES[s].name} data-cheapest={cheap ? '' : undefined}>
+                        <span class={cheap ? 'cmp-cheap inline-block rounded-md px-1.5 py-0.5' : 'inline-block px-1.5 py-0.5'}>{cheap && <span class="sr-only">El más barato: </span>}{formatCents(c.priceCents!, c.currency!)}</span>
+                        {l.sizeMismatch ? <span class="block text-[0.6875rem]">otro tamaño</span>
+                          : !l.fresh ? <span class="block text-[0.6875rem]">del {shortDay(c.checkedOn)}</span>
+                          : c.stock === 'out' && <span class="block text-[0.6875rem] text-amber-700">sin stock</span>}
+                        {l.last && !l.last.ok && <span class="block text-[0.6875rem] text-amber-700">⚠ error hoy</span>}
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
+          </tbody>
         ))}
       </table>
+      <p class="hidden p-8 text-center text-stone-500" data-none>No hay productos con ese nombre.</p>
     </div>
   )}
   <p class="mt-4 text-xs text-stone-500">
@@ -146,3 +170,24 @@ const steps = [
     </figure>
   </section>
 </Base>
+
+<script>
+  // Filters the comparison as you type: by name, brand, size or type (accents and case ignored).
+  const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const input = document.querySelector<HTMLInputElement>('[data-search]');
+  input?.addEventListener('input', () => {
+    const words = fold(input.value).split(/\s+/).filter(Boolean);
+    let any = false;
+    for (const g of document.querySelectorAll<HTMLElement>('[data-group]')) {
+      let shown = 0;
+      for (const row of g.querySelectorAll<HTMLElement>('[data-name]')) {
+        const ok = words.every((w) => row.dataset.name!.includes(w));
+        row.hidden = !ok;
+        if (ok) shown++;
+      }
+      g.hidden = shown === 0;
+      any ||= shown > 0;
+    }
+    document.querySelector('[data-none]')?.classList.toggle('hidden', any);
+  });
+</script>

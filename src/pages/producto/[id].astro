@@ -39,59 +39,72 @@ const series = summary.listings.map((s) => {
 // Table view: only days with data, newest first.
 const tableDays = days.filter((_, i) => series.some((s) => s.values[i] != null)).reverse();
 const v = verdictText(summary);
+const cheapest = summary.cheapest;
+// Cheapest first; the ones that can't be compared (old, other size, error) after.
+const ordered = [...summary.listings].sort((a, b) => Number(b.comparable) - Number(a.comparable) || (a.lastOk?.priceCents ?? Infinity) - (b.lastOk?.priceCents ?? Infinity));
 const tone = { good: 'text-emerald-700', bad: 'text-red-700', neutral: 'text-stone-500' };
 ---
 <Base title={`${p.name} · Monitor de precios`}>
-  <a href="/productos" class="text-sm text-stone-500 hover:text-stone-900">← Todos los productos</a>
-  <h1 class="mt-2 text-2xl font-bold tracking-tight">{p.name}</h1>
-  <p class="mt-1 text-sm text-stone-600">
-    {p.ean && <>Código {p.ean} · </>}
-    {p.myPriceCents != null && <>Tu objetivo: <strong class="tabular-nums">{formatCents(p.myPriceCents, p.currency)}</strong>{' · '}</>}<span class={tone[v.tone]}><span aria-hidden="true">{v.icon}</span> {v.text}</span>
-    {myStores && <span class="block text-xs text-stone-500">Calculado entre tus tiendas: {summary.mine.length ? [...new Set(summary.listings.filter((l) => myStores.has(l.listing.store as never)).map((l) => l.storeName))].join(', ') : 'ninguna tiene precio reciente'}. <a href="/" class="underline">Cambiar</a></span>}
-  </p>
+  <a href="/productos" class="inline-flex min-h-10 items-center gap-1 text-sm text-stone-500 hover:text-stone-900">
+    <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>Todos los productos
+  </a>
+  <div class="mt-1 grid gap-4 md:grid-cols-[1fr_18rem] md:items-end">
+    <div>
+      <h1 class="text-2xl font-bold tracking-tight sm:text-3xl">{p.name}</h1>
+      <p class="mt-1 text-sm text-stone-500">
+        {p.ean && <>Código {p.ean}</>}
+        {p.myPriceCents != null && <>{p.ean && ' · '}Tu objetivo: <strong class="tabular-nums text-stone-700">{formatCents(p.myPriceCents, p.currency)}</strong></>}
+      </p>
+    </div>
+    {cheapest && (
+      <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3" data-testid="best-price">
+        <p class="text-xs font-medium text-emerald-800">Más barato hoy</p>
+        <p class="text-2xl font-bold tabular-nums text-emerald-900">{formatCents(cheapest.lastOk!.priceCents!, cheapest.lastOk!.currency!)} <span class="text-base font-medium">en {cheapest.storeName}</span></p>
+        <p class={`text-sm ${tone[v.tone]}`}><span aria-hidden="true">{v.icon}</span> {v.text}</p>
+      </div>
+    )}
+  </div>
+  {myStores && <p class="mt-2 text-xs text-stone-500">Calculado entre tus tiendas: {summary.mine.length ? [...new Set(summary.listings.filter((l) => myStores.has(l.listing.store as never)).map((l) => l.storeName))].join(', ') : 'ninguna tiene precio reciente'}. <a href="/" class="underline">Cambiar</a></p>}
 
   <section class="mt-6">
-    <h2 class="mb-2 text-sm font-semibold uppercase tracking-wide text-stone-500">Últimos {days.length} días</h2>
-    <PriceChart series={series} days={days} myPrice={p.myPriceCents} currency={p.currency} />
+    <h2 class="mb-2 text-sm font-semibold text-stone-700">Precio en cada tienda</h2>
+    <ul class="divide-y divide-stone-100 overflow-hidden rounded-xl border border-stone-200 bg-white shadow-sm">
+      {ordered.map((s) => {
+        const isCheap = !!cheapest && summary.mine.includes(s) && s.lastOk!.priceCents === cheapest.lastOk!.priceCents;
+        return (
+          <li data-testid="store-row" class={`flex items-center gap-3 px-4 py-3 ${isCheap ? 'bg-emerald-50/60' : ''}`}>
+            <span class="h-2.5 w-2.5 shrink-0 rounded-full" style={`background:${STORE_COLORS[s.listing.store] ?? '#666'}`} aria-hidden="true"></span>
+            <div class="min-w-0 flex-1">
+              <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <a href={isStoreId(s.listing.store) ? listingPageUrl(s.listing.store, s.listing.ref, s.listing.pageUrl) : '#'} rel="noopener noreferrer" target="_blank" class="font-medium underline-offset-2 hover:underline">{s.storeName}<span class="sr-only"> (abre el sitio de la tienda)</span></a>
+                {isCheap && <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">más barato</span>}
+              </p>
+              <p class="text-xs text-stone-500">
+                {!s.last ? 'sin revisar'
+                  : s.last.ok ? <>Revisado {shortDay(s.last.checkedOn)}{s.lastOk?.stock && s.lastOk.stock !== 'unknown' && <> · {STOCK_TEXT[s.lastOk.stock]}</>}</>
+                  : <span class="text-amber-700">⚠ {shortDay(s.last.checkedOn)}: {errorText(s.last.error)}</span>}
+              </p>
+            </div>
+            <div class={`text-right tabular-nums ${s.fresh ? '' : 'text-stone-400'}`}>
+              <p class="text-base font-semibold">{s.lastOk ? formatCents(s.lastOk.priceCents!, s.lastOk.currency!) : '—'}</p>
+              {s.lastOk && (s.storeSize ?? summary.size) && <p class="text-xs text-stone-500">{formatUnitPrice(unitPrice(s.lastOk.priceCents!, s.storeSize ?? summary.size)!, s.lastOk.currency!)}</p>}
+              {s.sizeMismatch && <p class="text-xs text-amber-700" data-testid="size-mismatch">⚠ acá es {formatSize(s.storeSize!)}, no se compara</p>}
+              {s.lastOk && !s.fresh && <p class="text-xs">del {shortDay(s.lastOk.checkedOn)}</p>}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
   </section>
 
   <section class="mt-6">
-    <h2 class="mb-2 text-sm font-semibold uppercase tracking-wide text-stone-500">Último precio en cada tienda</h2>
-    <div class="overflow-x-auto rounded-lg border border-stone-200 bg-white">
-      <table class="w-full text-sm">
-        <thead class="bg-stone-100 text-left text-xs uppercase tracking-wide text-stone-500">
-          <tr><th class="px-3 py-2">Tienda</th><th class="px-3 py-2 text-right">Precio</th><th class="px-3 py-2">Stock</th><th class="px-3 py-2">Revisión</th></tr>
-        </thead>
-        <tbody class="divide-y divide-stone-100">
-          {summary.listings.map((s) => (
-            <tr data-testid="store-row">
-              <td class="px-3 py-2">
-                <a href={isStoreId(s.listing.store) ? listingPageUrl(s.listing.store, s.listing.ref, s.listing.pageUrl) : '#'} rel="noopener noreferrer" target="_blank" class="underline-offset-2 hover:underline">{s.storeName}</a>
-                {summary.cheapest && summary.mine.includes(s) && s.lastOk!.priceCents === summary.cheapest.lastOk!.priceCents && <span class="ml-1 rounded bg-emerald-50 px-1.5 py-0.5 text-xs text-emerald-800">más barato</span>}
-              </td>
-              <td class={`px-3 py-2 text-right tabular-nums ${s.fresh ? '' : 'text-stone-400'}`}>
-                {s.lastOk ? formatCents(s.lastOk.priceCents!, s.lastOk.currency!) : '—'}
-                {s.lastOk && (s.storeSize ?? summary.size) && <span class="block text-xs text-stone-500">{formatUnitPrice(unitPrice(s.lastOk.priceCents!, s.storeSize ?? summary.size)!, s.lastOk.currency!)}</span>}
-                {s.sizeMismatch && <span class="block text-xs text-amber-700" data-testid="size-mismatch">⚠ acá es {formatSize(s.storeSize!)}, no se compara</span>}
-                {s.lastOk && !s.fresh && <span class="block text-xs">del {shortDay(s.lastOk.checkedOn)}</span>}
-              </td>
-              <td class="px-3 py-2">{s.lastOk?.stock ? STOCK_TEXT[s.lastOk.stock] : '—'}</td>
-              <td class="px-3 py-2 text-xs">
-                {!s.last ? <span class="text-stone-400">sin revisar</span>
-                  : s.last.ok ? <span class="text-stone-500">✓ {shortDay(s.last.checkedOn)}</span>
-                  : <span class="text-amber-700">⚠ {shortDay(s.last.checkedOn)}: {errorText(s.last.error)}</span>}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-    <p class="mt-2 text-xs text-stone-500">Disco, Devoto y Geant no publican el stock en la página del producto, por eso figura "—".</p>
+    <h2 class="mb-2 text-sm font-semibold text-stone-700">Últimos {days.length} días</h2>
+    <PriceChart series={series} days={days} myPrice={p.myPriceCents} currency={p.currency} />
   </section>
 
   {tableDays.length > 0 && (
     <details class="mt-6">
-      <summary class="cursor-pointer text-sm text-stone-600">Ver los datos del gráfico</summary>
+      <summary class="chev inline-flex min-h-10 cursor-pointer items-center gap-3 text-sm text-stone-600">Ver los datos del gráfico</summary>
       <div class="mt-2 overflow-x-auto rounded-lg border border-stone-200 bg-white">
         <table class="w-full text-xs tabular-nums">
           <thead class="bg-stone-100 text-left text-stone-500">
