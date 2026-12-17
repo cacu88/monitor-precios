@@ -10,12 +10,12 @@ import { lastCheckDay, loadDashboard } from '../lib/queries';
 import { buildMessages } from '../lib/alert-run';
 import { sampleAlerts } from '../lib/alert-sample';
 import MyStores from '../components/MyStores.astro';
-import { readPrefs } from '../lib/shopper';
+import { loadPrefs } from '../lib/prefs';
 
 const db = getDb();
 const today = todayInMontevideo();
 Astro.response.headers.set('Cache-Control', 'private, no-store'); // depends on the visitor's cookies
-const { myStores, list } = readPrefs(Astro.cookies);
+const { myStores, list } = await loadPrefs(db, Astro.cookies);
 const [rows, last] = await Promise.all([loadDashboard(db, today, myStores), lastCheckDay(db)]);
 const valueItems = rows.map((r) => ({ id: r.product.id, name: r.product.name, kind: r.product.kind, unit: r.unit, currency: r.product.currency }));
 const best = bestValue(valueItems);

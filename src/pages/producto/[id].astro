@@ -8,16 +8,17 @@ import { formatCents, formatUnitPrice } from '../../lib/money';
 import { formatSize, unitPrice } from '../../lib/sizes';
 import { HISTORY_DAYS, loadProduct } from '../../lib/queries';
 import { listingPageUrl, isStoreId } from '../../lib/stores';
-import { readPrefs } from '../../lib/shopper';
+import { loadPrefs } from '../../lib/prefs';
 
 // Categorical slots 1–5 of the dataviz reference palette, fixed per store (never by rank).
 const STORE_COLORS: Record<string, string> = { disco: '#257de0', devoto: '#f47230', geant: '#00b894', eldorado: '#f2a600', revoltijo: '#ee7fac' };
 
 const id = Number(Astro.params.id);
 const today = todayInMontevideo();
-const { myStores } = readPrefs(Astro.cookies);
+const db = getDb();
+const { myStores } = await loadPrefs(db, Astro.cookies);
 Astro.response.headers.set('Cache-Control', 'private, no-store'); // depends on the visitor's cookies
-const data = Number.isInteger(id) && id > 0 ? await loadProduct(getDb(), id, today, myStores) : null;
+const data = Number.isInteger(id) && id > 0 ? await loadProduct(db, id, today, myStores) : null;
 if (!data) return new Response('No existe ese producto', { status: 404 });
 
 const { summary } = data;

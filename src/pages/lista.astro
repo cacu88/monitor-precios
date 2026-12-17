@@ -1,5 +1,5 @@
 ---
-// The visitor's shopping list (cookie): quantities per product, total in each of my stores, and the
+// The visitor's shopping list (cookie; database for the logged-in owner): quantities per product, total in each of my stores, and the
 // total buying each thing where it's cheapest. Rendered on every request (cookies differ per person).
 import Base from '../layouts/Base.astro';
 import MyStores from '../components/MyStores.astro';
@@ -8,12 +8,14 @@ import { todayInMontevideo } from '../lib/dates';
 import { formatCents, formatUnitPrice } from '../lib/money';
 import { bestOfKind, bestValue, kindOf } from '../lib/sizes';
 import { loadDashboard } from '../lib/queries';
-import { computeBasket, MAX_QTY, readPrefs } from '../lib/shopper';
+import { loadPrefs } from '../lib/prefs';
+import { computeBasket, MAX_QTY } from '../lib/shopper';
 
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 const today = todayInMontevideo();
-const { myStores, list } = readPrefs(Astro.cookies);
-const rows = await loadDashboard(getDb(), today, myStores);
+const db = getDb();
+const { myStores, list, synced } = await loadPrefs(db, Astro.cookies);
+const rows = await loadDashboard(db, today, myStores);
 const basket = computeBasket(rows, list);
 const valueItems = rows.map((r) => ({ id: r.product.id, name: r.product.name, kind: r.product.kind, unit: r.unit, currency: r.product.currency }));
 const best = bestValue(valueItems);
@@ -23,7 +25,7 @@ const money = (c: number) => formatCents(c, 'UYU');
 <Base title="Mi lista · Monitor de precios">
   <a href="/" class="text-sm text-stone-500 hover:text-stone-900">← Todos los productos</a>
   <h1 class="mt-2 text-2xl font-bold tracking-tight">Mi lista de compras</h1>
-  <p class="mt-1 max-w-2xl text-sm text-stone-600">Poné cuántos de cada uno vas a comprar. La lista queda guardada en este navegador.</p>
+  <p class="mt-1 max-w-2xl text-sm text-stone-600">Poné cuántos de cada uno vas a comprar. {synced ? 'La lista es la misma en todos los dispositivos donde entraste como administrador.' : 'La lista queda guardada en este navegador.'}</p>
   <div class="mt-3 max-w-2xl"><MyStores selected={myStores} back="lista" /></div>
 
   <div class="mt-6 grid gap-8 lg:grid-cols-[1fr_24rem]">

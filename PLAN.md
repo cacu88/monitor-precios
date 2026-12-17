@@ -189,3 +189,8 @@ settings table (migration 0006, key/value): alert_stores, edited in /admin ("Avi
 the visitors' "Mis tiendas" cookie (the daily job can't read cookies). Filtered when computing AND when sending
 (pending ones of a store turned off later). '' / missing = every store; choosing none is refused.
 Also silences "failing" alerts of the other stores. Deploy order: prod:migrate BEFORE pushing.
+
+## 2026-12-17 — Owner's stores and list in the database
+src/lib/prefs.ts: logged-in owner → settings rows my_stores / my_list (no migration); visitors → cookies as before.
+First read with no row takes over that browser's cookie. Saves also write the cookie, so the list doesn't vanish
+when the 7-day session ends; edits made logged out stay in that browser only (/lista says which case applies).

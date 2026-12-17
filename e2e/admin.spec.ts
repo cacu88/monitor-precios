@@ -120,3 +120,27 @@ test('one-step new product: search once, stores fill in, size guard, create', as
   await page.locator('#choices li').filter({ hasText: 'Arroz patna green chef 1 kg' }).getByRole('button', { name: 'Elegir' }).click();
   await expect(page.locator('#similar')).toContainText('Arroz patna green chef 1 kg');
 });
+
+test("the owner's stores and list are the same on another device; visitors don't see them", async ({ browser }) => {
+  const [pc, phone, visitor] = await Promise.all([browser.newContext(), browser.newContext(), browser.newContext()]);
+  const a = await pc.newPage();
+  await login(a);
+  await expect(a.getByRole('heading', { name: 'Productos' })).toBeVisible();
+  await a.goto('/lista');
+  await a.getByLabel('Cantidad de Yerba Canarias 1 kg').fill('3');
+  await a.getByRole('button', { name: 'Calcular' }).click();
+  await expect(a.getByTestId('split')).toContainText('3 × Yerba Canarias 1 kg');
+
+  const b = await phone.newPage();
+  await login(b);
+  await expect(b.getByRole('heading', { name: 'Productos' })).toBeVisible();
+  await b.goto('/lista');
+  await expect(b.getByTestId('split')).toContainText('3 × Yerba Canarias 1 kg');
+  await expect(b.getByText('es la misma en todos los dispositivos')).toBeVisible();
+
+  const c = await visitor.newPage();
+  await c.goto('/lista');
+  await expect(c.getByTestId('basket')).toContainText('Todavía no pusiste nada');
+  await expect(c.getByText('guardada en este navegador')).toBeVisible();
+  await Promise.all([pc.close(), phone.close(), visitor.close()]);
+});

@@ -2,8 +2,8 @@ import type { AstroCookies } from 'astro';
 import type { ListingStatus, ProductSummary } from './dashboard';
 import { isStoreId, STORES, type StoreId } from './stores';
 
-// Each visitor's own choices, kept in cookies (no accounts): which stores they can buy at, and
-// their shopping list. Pure parsing/serializing + the basket totals; pages read and write cookies.
+// Each visitor's own choices: which stores they can buy at, and their shopping list. Pure
+// parsing/serializing + the basket totals; prefs.ts loads and saves them (cookies or database).
 
 export const STORES_COOKIE = 'mis_tiendas';
 export const LIST_COOKIE = 'mi_lista';
@@ -41,10 +41,6 @@ export function serializeList(list: Map<number, number>): string {
     .slice(0, MAX_ITEMS)
     .map(([id, q]) => `${id}:${q}`)
     .join(',');
-}
-
-export function readPrefs(cookies: AstroCookies) {
-  return { myStores: parseMyStores(cookies.get(STORES_COOKIE)?.value), list: parseList(cookies.get(LIST_COOKIE)?.value) };
 }
 
 export function writeCookie(cookies: AstroCookies, name: string, value: string, secure: boolean) {

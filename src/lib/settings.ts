@@ -4,7 +4,7 @@ import { settings } from '../db/schema';
 import { parseMyStores, serializeMyStores } from './shopper';
 import type { StoreId } from './stores';
 
-// Owner-level settings (one row per key). Visitors' own choices live in cookies (shopper.ts).
+// Owner-level settings (one row per key). The owner's own stores and list are here too (prefs.ts).
 const ALERT_STORES = 'alert_stores';
 
 /** Stores that raise Telegram alerts; null = every store (nothing saved, or all chosen). */
