@@ -235,3 +235,6 @@ z-index: a crossed-out row is translucent (stacking context) and covered it.
 
 ## 2026-12-17 — Kilos and litres compare
 - `sameSize`: g against ml compares the amount (1 g ≈ 1 ml), so "Yogur 1 kg" and "Sachet 1Lt" are the same presentation; units (u) still never match a weight or volume.
+
+## 2026-12-17 — prod:remove-listings
+- `scripts/remove-listings.ts <file>` ([{ name, store }]): shows each store with its last check, asks for QUITAR, deletes the listings with their checks and alerts in one transaction. For stores that list a product but no longer sell it (page without a price).

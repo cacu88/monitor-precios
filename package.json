@@ -22,6 +22,7 @@
     "prod:seed": "bun --env-file=.env.production.local scripts/seed.ts",
     "prod:reset-products": "bun --env-file=.env.production.local scripts/reset-products.ts",
     "prod:load-products": "bun --env-file=.env.production.local scripts/load-products.ts",
+    "prod:remove-listings": "bun --env-file=.env.production.local scripts/remove-listings.ts",
     "prod:scrape": "bash scripts/local-scrape.sh",
     "local:install": "mkdir -p ~/Library/LaunchAgents ~/Library/Logs && sed -e \"s|__PROJECT__|$PWD|g\" -e \"s|__HOME__|$HOME|g\" scripts/com.monitor-precios.scrape.plist > ~/Library/LaunchAgents/com.monitor-precios.scrape.plist && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.monitor-precios.scrape.plist && echo installed",
     "local:uninstall": "launchctl bootout gui/$(id -u)/com.monitor-precios.scrape; rm -f ~/Library/LaunchAgents/com.monitor-precios.scrape.plist && echo removed",
