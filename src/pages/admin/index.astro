@@ -73,7 +73,7 @@ const input = 'mt-1 w-full rounded-md border border-stone-300 px-3 py-2';
       <input type="hidden" name="action" value="create" />
       <label class="block text-sm"><span class="text-stone-700">Nombre</span><input name="name" required minlength="2" maxlength="120" class={input} /></label>
       <label class="block text-sm"><span class="text-stone-700">Código de barras <span class="text-stone-400">(opcional)</span></span><input name="ean" inputmode="numeric" maxlength="20" class={input} /></label>
-      <label class="block text-sm"><span class="text-stone-700">Mi precio en pesos <span class="text-stone-400">(opcional)</span></span><input name="myPrice" inputmode="decimal" placeholder="198 o 109,90" maxlength="20" class={input} /></label>
+      <label class="block text-sm"><span class="text-stone-700">Avisame si llega a ($) <span class="text-stone-400">(opcional)</span></span><input name="myPrice" inputmode="decimal" placeholder="198 o 109,90" maxlength="20" class={input} /></label>
       {error && <p class="text-sm text-red-700" role="alert">{error}</p>}
       <button class="rounded-md border border-stone-300 px-4 py-2 font-medium hover:bg-stone-50">Crear y elegir tiendas</button>
     </form>

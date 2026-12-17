@@ -24,19 +24,19 @@ async function checksSince(db: Db, listingIds: number[], since: string): Promise
 }
 
 /** Every product with its summary. One query per table: the demo basket is tens of listings. */
-export async function loadDashboard(db: Db, today: string): Promise<ProductSummary[]> {
+export async function loadDashboard(db: Db, today: string, myStores: ReadonlySet<string> | null = null): Promise<ProductSummary[]> {
   const [ps, ls] = await Promise.all([db.select().from(products).orderBy(asc(products.name)), db.select().from(listings)]);
   const checks = await checksSince(
     db,
     ls.filter((l) => l.active).map((l) => l.id),
     minusDays(today, SPARK_DAYS - 1),
   );
-  return ps.map((p) => summarizeProduct(p, ls as ListingRow[], checks, today));
+  return ps.map((p) => summarizeProduct(p, ls as ListingRow[], checks, today, myStores));
 }
 
 export const HISTORY_DAYS = 60;
 
-export async function loadProduct(db: Db, id: number, today: string) {
+export async function loadProduct(db: Db, id: number, today: string, myStores: ReadonlySet<string> | null = null) {
   const [product] = await db.select().from(products).where(eq(products.id, id));
   if (!product) return null;
   const ls = (await db.select().from(listings).where(eq(listings.productId, id))) as ListingRow[];
@@ -45,7 +45,7 @@ export async function loadProduct(db: Db, id: number, today: string) {
     ls.map((l) => l.id),
     minusDays(today, HISTORY_DAYS - 1),
   );
-  return { summary: summarizeProduct(product, ls, checks, today), listings: ls, checks };
+  return { summary: summarizeProduct(product, ls, checks, today, myStores), listings: ls, checks };
 }
 
 /** The latest day with any check, for "prices of ..." in the header (a re-run that skipped everything doesn't hide it). */

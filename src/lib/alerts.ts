@@ -54,8 +54,8 @@ export function evaluateAlerts(history: CheckRow[], cfg: AlertConfig): Alert[] {
   const prev = prevOk.priceCents!;
 
   const my = cfg.myPriceCents;
-  if (my != null && today.currency === cfg.myCurrency && price < my) {
-    const wasBelow = prevOk.currency === cfg.myCurrency && prev < my;
+  if (my != null && today.currency === cfg.myCurrency && price <= my) {
+    const wasBelow = prevOk.currency === cfg.myCurrency && prev <= my; // reached = at or below the target, like the dashboard
     if (!wasBelow) {
       alerts.push({ type: 'below_my_price', priceCents: price, currency: today.currency, previousCents: prev, previousCurrency: prevOk.currency ?? undefined });
     }

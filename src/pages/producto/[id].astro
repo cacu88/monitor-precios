@@ -7,13 +7,16 @@ import { daysBetween, shortDay, todayInMontevideo } from '../../lib/dates';
 import { formatCents } from '../../lib/money';
 import { HISTORY_DAYS, loadProduct } from '../../lib/queries';
 import { listingPageUrl, isStoreId } from '../../lib/stores';
+import { readPrefs } from '../../lib/shopper';
 
 // Categorical slots 1–5 of the dataviz reference palette, fixed per store (never by rank).
 const STORE_COLORS: Record<string, string> = { disco: '#257de0', devoto: '#f47230', geant: '#00b894', eldorado: '#f2a600', revoltijo: '#ee7fac' };
 
 const id = Number(Astro.params.id);
 const today = todayInMontevideo();
-const data = Number.isInteger(id) && id > 0 ? await loadProduct(getDb(), id, today) : null;
+const { myStores } = readPrefs(Astro.cookies);
+Astro.response.headers.set('Cache-Control', 'private, no-store'); // depends on the visitor's cookies
+const data = Number.isInteger(id) && id > 0 ? await loadProduct(getDb(), id, today, myStores) : null;
 if (!data) return new Response('No existe ese producto', { status: 404 });
 
 const { summary } = data;
@@ -41,7 +44,8 @@ const tone = { good: 'text-emerald-700', bad: 'text-red-700', neutral: 'text-sto
   <h1 class="mt-2 text-2xl font-bold tracking-tight">{p.name}</h1>
   <p class="mt-1 text-sm text-stone-600">
     {p.ean && <>Código {p.ean} · </>}
-    Mi precio: <strong class="tabular-nums">{p.myPriceCents != null ? formatCents(p.myPriceCents, p.currency) : '—'}</strong>{' · '}<span class={tone[v.tone]}><span aria-hidden="true">{v.icon}</span> {v.text}</span>
+    {p.myPriceCents != null && <>Tu objetivo: <strong class="tabular-nums">{formatCents(p.myPriceCents, p.currency)}</strong>{' · '}</>}<span class={tone[v.tone]}><span aria-hidden="true">{v.icon}</span> {v.text}</span>
+    {myStores && <span class="block text-xs text-stone-500">Calculado entre tus tiendas: {summary.mine.length ? [...new Set(summary.listings.filter((l) => myStores.has(l.listing.store as never)).map((l) => l.storeName))].join(', ') : 'ninguna tiene precio reciente'}. <a href="/" class="underline">Cambiar</a></span>}
   </p>
 
   <section class="mt-6">
@@ -61,7 +65,7 @@ const tone = { good: 'text-emerald-700', bad: 'text-red-700', neutral: 'text-sto
             <tr data-testid="store-row">
               <td class="px-3 py-2">
                 <a href={isStoreId(s.listing.store) ? listingPageUrl(s.listing.store, s.listing.ref, s.listing.pageUrl) : '#'} rel="noopener noreferrer" target="_blank" class="underline-offset-2 hover:underline">{s.storeName}</a>
-                {summary.cheapest && s.comparable && s.lastOk!.priceCents === summary.cheapest.lastOk!.priceCents && <span class="ml-1 rounded bg-emerald-50 px-1.5 py-0.5 text-xs text-emerald-800">más barato</span>}
+                {summary.cheapest && summary.mine.includes(s) && s.lastOk!.priceCents === summary.cheapest.lastOk!.priceCents && <span class="ml-1 rounded bg-emerald-50 px-1.5 py-0.5 text-xs text-emerald-800">más barato</span>}
               </td>
               <td class={`px-3 py-2 text-right tabular-nums ${s.fresh ? '' : 'text-stone-400'}`}>
                 {s.lastOk ? formatCents(s.lastOk.priceCents!, s.lastOk.currency!) : '—'}

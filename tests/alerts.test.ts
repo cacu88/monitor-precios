@@ -17,6 +17,9 @@ describe('evaluateAlerts', () => {
   test('crossing below my price alerts once, not every day it stays below', () => {
     expect(evaluateAlerts([ok(5200), ok(4900)], cfg).map((a) => a.type)).toEqual(['below_my_price']);
     expect(evaluateAlerts([ok(5200), ok(4900), ok(4800)], cfg).map((a) => a.type)).toEqual([]);
+    // Reaching the target exactly counts (same as the dashboard's "en tu objetivo").
+    expect(evaluateAlerts([ok(5200), ok(cfg.myPriceCents!)], cfg).map((a) => a.type)).toEqual(['below_my_price']);
+    expect(evaluateAlerts([ok(cfg.myPriceCents!), ok(4900)], cfg).map((a) => a.type)).toEqual([]);
   });
   test('drop ≥ X % vs last ok check, skipping failed days', () => {
     const r = evaluateAlerts([ok(10000), fail(), ok(8900)], { ...cfg, myPriceCents: null });

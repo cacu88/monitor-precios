@@ -8,30 +8,37 @@ import { formatCents } from '../lib/money';
 import { lastCheckDay, loadDashboard } from '../lib/queries';
 import { buildMessages } from '../lib/alert-run';
 import { sampleAlerts } from '../lib/alert-sample';
+import MyStores from '../components/MyStores.astro';
+import { readPrefs } from '../lib/shopper';
 
 const db = getDb();
 const today = todayInMontevideo();
-const [rows, last] = await Promise.all([loadDashboard(db, today), lastCheckDay(db)]);
+Astro.response.headers.set('Cache-Control', 'private, no-store'); // depends on the visitor's cookies
+const { myStores, list } = readPrefs(Astro.cookies);
+const [rows, last] = await Promise.all([loadDashboard(db, today, myStores), lastCheckDay(db)]);
+const inList = rows.filter((r) => list.has(r.product.id)).length; // deleted products don't count
 const stores = new Set(rows.flatMap((r) => r.listings.map((l) => l.storeName)));
 const tone = { good: 'text-emerald-700', bad: 'text-red-700', neutral: 'text-stone-500' };
 // The example alert is built by the same code that sends the real ones (names are HTML-escaped there).
 const example = buildMessages(today, sampleAlerts(today))[0].text;
 const steps = [
-  ['Cargás tus productos', 'Nombre, código de barras y tu precio. Para cada supermercado elegís el mismo producto, con una vista previa del precio antes de guardarlo.'],
+  ['Cargás los productos que comprás', 'Lo buscás una vez y se encuentra en cada supermercado, con el precio a la vista antes de guardarlo. Si querés, le ponés un precio objetivo.'],
   ['Cada mañana se revisan las tiendas', 'Un proceso automático lee el precio y el stock públicos de cada producto. Respeta el robots.txt de cada sitio y espera entre pedidos.'],
-  ['Te avisa por Telegram', 'Cuando alguien queda por debajo de tu precio, cuando un precio baja 10 % o más, cuando cambia el stock o cuando una tienda deja de responder.'],
+  ['Elegís dónde comprar', 'Marcás tus tiendas y armás tu lista: ves cuánto sale todo en cada una y cuánto ahorrás comprando cada cosa donde está más barata.'],
+  ['Te avisa por Telegram', 'Cuando un producto llega a tu precio objetivo, cuando baja 10 % o más, cuando cambia el stock o cuando una tienda deja de responder.'],
 ];
 ---
 <Base title="Monitor de precios · supermercados de Uruguay">
   <section class="mb-6">
-    <h1 class="text-2xl font-bold tracking-tight">Mi precio contra el más barato</h1>
+    <h1 class="text-2xl font-bold tracking-tight">¿Dónde está más barato hoy?</h1>
     <p class="mt-1 max-w-2xl text-stone-600">
-      Una canasta de {rows.length} productos en {stores.size} supermercados ({[...stores].join(', ')}), revisada una vez por día.
-      "Mi precio" es el de una tienda de ejemplo.
+      {rows.length} productos de supermercado en {stores.size} tiendas ({[...stores].join(', ')}), revisados una vez por día.
     </p>
     <p class="mt-2 text-sm text-stone-500">
+      <a href="/lista" class="font-medium text-stone-900 underline underline-offset-2">🛒 Mi lista{inList > 0 && ` (${inList})`}</a>{' · '}
       {last ? <>Precios del {shortDay(last.day)}{last.day === today && ' (hoy)'}: {last.ok} leídos{last.failed > 0 && `, ${last.failed} con error`}</> : 'Todavía no hubo ninguna revisión.'}
     </p>
+    <div class="mt-3 max-w-2xl"><MyStores selected={myStores} back="panel" /></div>
   </section>
 
   {rows.length === 0 ? (
@@ -42,9 +49,8 @@ const steps = [
         <thead class="bg-stone-100 text-left text-xs uppercase tracking-wide text-stone-500">
           <tr>
             <th class="px-3 py-2">Producto</th>
-            <th class="px-3 py-2 text-right">Mi precio</th>
             <th class="px-3 py-2 text-right">Más barato</th>
-            <th class="px-3 py-2">Diferencia</th>
+            <th class="px-3 py-2">Ahorro u objetivo</th>
             <th class="hidden px-3 py-2 sm:table-cell">Más barato, 30 días</th>
             <th class="hidden px-3 py-2 sm:table-cell">Revisión</th>
           </tr>
@@ -58,12 +64,11 @@ const steps = [
                 <td class="px-3 py-2"><a href={`/producto/${r.product.id}`} class="font-medium text-stone-900 underline-offset-2 hover:underline">{r.product.name}</a>
                   {r.failing > 0 && <span class="block text-xs text-amber-700 sm:hidden">⚠ {r.failing} con error</span>}
                 </td>
-                <td class="px-3 py-2 text-right tabular-nums">{r.product.myPriceCents != null ? formatCents(r.product.myPriceCents, r.product.currency) : '—'}</td>
                 <td class="px-3 py-2 text-right tabular-nums">
                   {c ? <>{formatCents(c.priceCents!, c.currency!)}<span class="block text-xs text-stone-500">{r.cheapest!.storeName}{r.tiedWithCheapest > 0 && ` y ${r.tiedWithCheapest} más`}</span></> : '—'}
                 </td>
                 <td class={`px-3 py-2 ${tone[v.tone]}`}><span aria-hidden="true">{v.icon}</span> <span class="whitespace-nowrap">{v.short}</span><span class="hidden sm:inline">{v.rest}</span></td>
-                <td class="hidden px-3 py-2 sm:table-cell"><Sparkline values={r.spark} label={`Precio más bajo de la competencia, últimos 30 días`} /></td>
+                <td class="hidden px-3 py-2 sm:table-cell"><Sparkline values={r.spark} label={`Precio más bajo en tus tiendas, últimos 30 días`} /></td>
                 <td class="hidden px-3 py-2 text-xs sm:table-cell">
                   {r.failing > 0 ? <span class="text-amber-700">⚠ {r.failing} con error</span> : <span class="text-stone-500">✓ {r.listings.length} tiendas</span>}
                 </td>
@@ -90,8 +95,8 @@ const steps = [
         ))}
       </ol>
       <p class="mt-6 text-sm text-stone-600">
-        Pensado para una tienda o almacén que vende lo mismo que los supermercados y quiere saber, sin entrar a cinco sitios,
-        si su precio sigue siendo competitivo.
+        Pensado para quien hace las compras y no quiere entrar a cinco sitios para saber dónde conviene. Lo mismo sirve
+        a un almacén que quiere vigilar los precios de la competencia.
       </p>
     </div>
     <figure>

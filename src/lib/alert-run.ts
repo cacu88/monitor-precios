@@ -93,7 +93,7 @@ function line(a: QueuedAlert, today: string): string {
   const late = a.checkedOn !== today ? ` <i>(del ${dmy(a.checkedOn)})</i>` : '';
   switch (a.type) {
     case 'below_my_price':
-      return `🔻 <b>${s}</b> quedó por debajo de tu precio: ${price} (antes ${prev})${late}`;
+      return `🎯 <b>${s}</b> llegó a tu precio objetivo: ${price} (antes ${prev})${late}`;
     case 'price_drop':
       return `📉 <b>${s}</b> bajó ${String(a.dropPct).replace('.', ',')} %: ${prev} → ${price}${late}`;
     case 'out_of_stock':
@@ -120,7 +120,7 @@ export function buildMessages(today: string, alerts: QueuedAlert[]): OutgoingMes
   let current: OutgoingMessage = { text: header, ids: [] };
   for (const list of byProduct.values()) {
     const p = list[0];
-    const mine = p.myPriceCents != null ? ` · tu precio ${formatCents(p.myPriceCents, p.myCurrency)}` : '';
+    const mine = p.myPriceCents != null ? ` · objetivo ${formatCents(p.myPriceCents, p.myCurrency)}` : '';
     const name = escapeHtml(p.productName.slice(0, 120));
     const block = `<b>${name}</b>${mine}\n${list.map((a) => line(a, today)).join('\n')}`.slice(0, MAX_MESSAGE - header.length - 2);
     if (current.ids.length && current.text.length + 2 + block.length > MAX_MESSAGE) {

@@ -90,7 +90,7 @@ test('one-step new product: search once, stores fill in, size guard, create', as
   await expect(row('revoltijo').getByRole('combobox')).toHaveValue('');
   await expect(row('revoltijo').getByRole('checkbox')).not.toBeChecked();
 
-  await page.getByLabel('Mi precio en pesos').fill('55');
+  await page.getByLabel('Avisame si llega a ($)').fill('55');
   await page.getByRole('button', { name: 'Crear producto' }).click();
   await expect(page).toHaveURL(/\/admin\/producto\/\d+/);
   await expect(page.getByTestId('listing')).toHaveCount(2);

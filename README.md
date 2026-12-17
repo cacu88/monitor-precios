@@ -21,6 +21,11 @@ El Dorado and El Revoltijo (Salto). "My price" is a made-up shop price. Admin is
   ignored); a store failing 3 days in a row (once, not every day). Alerts go through an
   **outbox**: an alert is marked sent only after Telegram confirms the message that carried it,
   so a crash or a Telegram outage delays alerts instead of losing or duplicating them.
+- **For shoppers**: "where is it cheapest today?" Each visitor picks **my stores** (where they can
+  actually buy) and builds a **shopping list** with quantities; both live in cookies, no accounts.
+  The list shows the total in each store (and what each one is missing) and the total buying each
+  item where it's cheapest, with the savings. A product's own price works as a **target**: the
+  dashboard says how far it is, and Telegram alerts when a store reaches it.
 - **Admin, one-step "new product"**: search once, pick the product, and the five stores fill in
   with a **live preview** each (in parallel from the browser): the same Disco/Devoto/Geant product,
   El Dorado by barcode (or by name when that finds nothing), El Revoltijo's closest match. Name and

@@ -13,13 +13,28 @@ const fail = (listingId: number, checkedOn: string): CheckRow => ({
 const today = '2026-12-17';
 
 describe('summarizeProduct', () => {
-  test('cheapest among fresh same-currency prices, diff %, store order', () => {
-    const s = summarizeProduct(product, [L(2, 'eldorado'), L(1, 'disco')], [ok(1, today, 19800), ok(2, today, 19500)], today);
+  test('cheapest among fresh same-currency prices, savings, target gap, store order', () => {
+    const s = summarizeProduct(product, [L(2, 'eldorado'), L(1, 'disco')], [ok(1, today, 21000), ok(2, today, 20500)], today);
     expect(s.listings.map((l) => l.listing.store)).toEqual(['disco', 'eldorado']);
     expect(s.cheapest?.listing.store).toBe('eldorado');
-    expect(s.diffPct).toBeCloseTo(2.564, 2);
-    expect(s.verdict).toBe('pricier');
+    expect(s.savingsCents).toBe(500);
+    expect(s.targetGapCents).toBe(500);
+    expect(s.verdict).toBe('above-target');
     expect(s.tiedWithCheapest).toBe(0);
+  });
+
+  test('my stores: cheapest, savings and spark only among them; every store still listed', () => {
+    const ls = [L(1, 'disco'), L(2, 'eldorado'), L(3, 'revoltijo')];
+    const cs = [ok(1, today, 100), ok(2, today, 300), ok(3, today, 250)];
+    const s = summarizeProduct({ ...product, myPriceCents: null }, ls, cs, today, new Set(['eldorado', 'revoltijo']));
+    expect(s.listings).toHaveLength(3);
+    expect(s.mine.map((m) => m.listing.store)).toEqual(['eldorado', 'revoltijo']);
+    expect(s.cheapest?.listing.store).toBe('revoltijo');
+    expect(s.savingsCents).toBe(50);
+    expect(s.spark.at(-1)).toBe(250); // Disco's 100 is not mine
+    expect(verdictText(s).text).toBe('ahorrás $ 0,50 frente a la más cara');
+    const elsewhere = summarizeProduct(product, ls, cs, today, new Set(['geant']));
+    expect(verdictText(elsewhere).text).toBe('sin precio en tus tiendas');
   });
 
   test('stale prices (> 3 days) and other currencies never count as cheapest', () => {
@@ -32,7 +47,7 @@ describe('summarizeProduct', () => {
     expect(s.listings[0].fresh).toBe(false);
     expect(s.listings[1].comparable).toBe(false);
     expect(s.cheapest?.listing.store).toBe('geant'); // exactly 3 days old is still fresh
-    expect(s.verdict).toBe('cheaper');
+    expect(s.verdict).toBe('above-target');
   });
 
   test('a failed check today keeps the last ok price, and counts as failing', () => {
@@ -43,13 +58,18 @@ describe('summarizeProduct', () => {
     expect(s.cheapest?.lastOk?.priceCents).toBe(19000);
   });
 
-  test('ties, paused listings, no own price, nothing comparable', () => {
+  test('ties, paused listings, no target, nothing comparable, target reached', () => {
     const tie = summarizeProduct(product, [L(1, 'disco'), L(2, 'devoto'), L(3, 'geant', false)], [ok(1, today, 19800), ok(2, today, 19800), ok(3, today, 100)], today);
     expect(tie.listings).toHaveLength(2); // paused listing ignored
     expect(tie.tiedWithCheapest).toBe(1);
-    expect(summarizeProduct({ ...product, myPriceCents: null }, [L(1, 'disco')], [ok(1, today, 100)], today).verdict).toBe('no-own-price');
-    expect(summarizeProduct(product, [L(1, 'disco')], [], today).verdict).toBe('no-comparable');
-    expect(summarizeProduct(product, [L(1, 'disco')], [ok(1, today, 20000)], today).verdict).toBe('same');
+    const one = summarizeProduct({ ...product, myPriceCents: null }, [L(1, 'disco')], [ok(1, today, 100)], today);
+    expect(one.verdict).toBe('no-target');
+    expect(verdictText(one).text).toBe('una sola tienda');
+    expect(verdictText({ ...tie, product: { ...product, myPriceCents: null }, verdict: 'no-target' }).text).toBe('mismo precio en todas');
+    expect(summarizeProduct(product, [L(1, 'disco')], [], today).verdict).toBe('no-data');
+    const hit = summarizeProduct(product, [L(1, 'disco')], [ok(1, today, 19000)], today);
+    expect(hit.verdict).toBe('target-reached');
+    expect(verdictText(hit).text).toBe('en tu objetivo ($ 10 abajo)');
   });
 
   test('spark: 30 days, cheapest per day, gaps stay null', () => {
@@ -71,7 +91,7 @@ describe('helpers', () => {
     expect(formatPct(-3)).toBe('−3 %');
     expect(formatPct(0)).toBe('0 %');
     expect(formatPct(0.04)).toBe('+<0,1 %'); // 1 cent over: never "▲ 0 %"
-    expect(verdictText({ verdict: 'cheaper', diffPct: -2.2 }).text).toBe('−2,2 % · sos el más barato');
+    expect(verdictText({ verdict: 'above-target', targetGapCents: 450, savingsCents: null, product, listings: [] }).text).toBe('$ 4,50 arriba de tu objetivo');
   });
 });
 

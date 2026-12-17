@@ -137,7 +137,7 @@ const hints: Record<string, string> = {
       <input type="hidden" name="action" value="update" />
       <label class="block text-sm"><span class="text-stone-700">Nombre</span><input name="name" required minlength="2" maxlength="120" value={p.name} class={input} /></label>
       <label class="block text-sm"><span class="text-stone-700">Código de barras</span><input name="ean" inputmode="numeric" maxlength="20" value={p.ean ?? ''} class={input} /></label>
-      <label class="block text-sm"><span class="text-stone-700">Mi precio en pesos</span><input name="myPrice" inputmode="decimal" maxlength="20" value={price} class={input} /></label>
+      <label class="block text-sm"><span class="text-stone-700">Avisame si llega a ($)</span><input name="myPrice" inputmode="decimal" maxlength="20" value={price} class={input} /></label>
       {errorFor === 'update' && <p class="text-sm text-red-700" role="alert">{error}</p>}
       <button class="rounded-md bg-stone-900 px-4 py-2 font-medium text-white hover:bg-stone-700">Guardar</button>
     </form>

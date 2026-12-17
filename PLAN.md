@@ -154,3 +154,10 @@ create (product + listings all or nothing) → checkNow for that product. Review
 segunda-opinion (Gemini): taken — verify each store live before ticking, El Dorado barcode→name fallback,
 all-or-nothing save, prices never from the browser, warn (not block) on duplicates, cut camera/batch.
 Not taken: "Vercel is blocked by El Revoltijo" (it answers Vercel; blocked is shown as addable anyway).
+
+## 2026-12-17 — Shopper focus + shopping list
+Pivot of the wording to shoppers (B2B use still works: same data). myPriceCents = target ("avisame si
+baja de"); verdict: target reached / gap / savings vs priciest. "Mis tiendas" + list in cookies
+(mis_tiendas, mi_lista: "id:qty,…"), saved by POST /preferencias (checkOrigin; fixed return pages).
+/lista: per-store totals (missing items) + cheapest split + savings vs best complete store.
+Telegram alerts still cover every store (owner-level, not per visitor). Next: price per kg/L (sizes.ts).

@@ -1,0 +1,29 @@
+import type { APIRoute } from 'astro';
+import { LIST_COOKIE, MAX_QTY, serializeList, serializeMyStores, STORES_COOKIE, writeCookie } from '../lib/shopper';
+
+// Saves a visitor's choices (form POST; Astro's checkOrigin rejects cross-site forms) and goes back.
+// Only two pages can be returned to: never an arbitrary URL.
+const BACK: Record<string, string> = { panel: '/', lista: '/lista' };
+
+export const POST: APIRoute = async ({ request, cookies, redirect, url }) => {
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    return new Response('Formulario inválido', { status: 400 });
+  }
+  const secure = url.protocol === 'https:';
+  if (form.get('kind') === 'stores') {
+    writeCookie(cookies, STORES_COOKIE, serializeMyStores(form.getAll('store').map(String)), secure);
+  } else if (form.get('kind') === 'list') {
+    const list = new Map<number, number>();
+    for (const [key, value] of form) {
+      const m = /^qty_(\d{1,9})$/.exec(key);
+      const qty = Number(String(value).trim() || '0');
+      if (m && Number.isInteger(qty) && qty >= 1) list.set(Number(m[1]), Math.min(qty, MAX_QTY));
+    }
+    writeCookie(cookies, LIST_COOKIE, form.get('clear') ? '' : serializeList(list), secure);
+  }
+  const back = String(form.get('back'));
+  return redirect(Object.hasOwn(BACK, back) ? BACK[back] : '/', 303); // not "toString" & co.
+};

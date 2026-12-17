@@ -1,3 +1,4 @@
+import { formatCents } from './money';
 import { daysBetween, minusDays } from './dates';
 import { isStoreId, STORES, type StoreId } from './stores';
 import type { Currency, ErrorKind, Stock } from './types';
@@ -29,14 +30,17 @@ export type ListingStatus = {
   comparable: boolean; // fresh and in the product's currency
 };
 
-export type Verdict = 'cheaper' | 'same' | 'pricier' | 'no-comparable' | 'no-own-price';
+// For a shopper: the product's own price (myPriceCents) is a target, "tell me when it's below this".
+export type Verdict = 'target-reached' | 'above-target' | 'no-target' | 'no-data';
 
 export type ProductSummary = {
   product: ProductRow;
-  listings: ListingStatus[];
+  listings: ListingStatus[]; // every active store (shown even if it isn't one of "my stores")
+  mine: ListingStatus[]; // comparable prices in my stores: the ones "cheapest" and the list use
   cheapest: ListingStatus | null;
   tiedWithCheapest: number; // other comparable listings at exactly the cheapest price
-  diffPct: number | null; // (mine - cheapest) / cheapest, in %; > 0 = I'm more expensive
+  savingsCents: number | null; // priciest − cheapest among my stores (null with fewer than 2)
+  targetGapCents: number | null; // cheapest − target; ≤ 0 = target reached
   verdict: Verdict;
   failing: number; // active listings whose latest check failed
   spark: (number | null)[]; // cheapest competitor per day, SPARK_DAYS long, oldest first
@@ -58,11 +62,10 @@ export function listingStatus(listing: ListingRow, checks: CheckRow[], currency:
   return { listing, storeName: storeName(listing.store), last, lastOk, fresh, comparable: fresh && lastOk!.currency === currency };
 }
 
-export function verdictFor(myPriceCents: number | null, cheapestCents: number | null): Verdict {
-  if (myPriceCents == null) return 'no-own-price';
-  if (cheapestCents == null) return 'no-comparable';
-  if (myPriceCents < cheapestCents) return 'cheaper';
-  return myPriceCents === cheapestCents ? 'same' : 'pricier';
+export function verdictFor(targetCents: number | null, cheapestCents: number | null): Verdict {
+  if (cheapestCents == null) return 'no-data';
+  if (targetCents == null) return 'no-target';
+  return cheapestCents <= targetCents ? 'target-reached' : 'above-target';
 }
 
 /** Per day, the cheapest ok price in `currency` among the given listings (null = no data that day). */
@@ -82,29 +85,39 @@ export function lastDays(today: string, n: number): string[] {
   return Array.from({ length: n }, (_, i) => minusDays(today, n - 1 - i));
 }
 
-export function summarizeProduct(product: ProductRow, listings: ListingRow[], checks: CheckRow[], today: string): ProductSummary {
+/** `myStores`: the stores this shopper can buy at (null = all). */
+export function summarizeProduct(
+  product: ProductRow,
+  listings: ListingRow[],
+  checks: CheckRow[],
+  today: string,
+  myStores: ReadonlySet<string> | null = null,
+): ProductSummary {
   const active = listings
     .filter((l) => l.productId === product.id && l.active)
     .sort((a, b) => storeOrder(a.store) - storeOrder(b.store));
   const statuses = active.map((l) => listingStatus(l, checks, product.currency, today));
+  const mine = statuses.filter((s) => s.comparable && (!myStores || myStores.has(s.listing.store)));
   let cheapest: ListingStatus | null = null;
-  for (const s of statuses) {
-    if (s.comparable && (!cheapest || s.lastOk!.priceCents! < cheapest.lastOk!.priceCents!)) cheapest = s;
+  let priciest: ListingStatus | null = null;
+  for (const s of mine) {
+    if (!cheapest || s.lastOk!.priceCents! < cheapest.lastOk!.priceCents!) cheapest = s;
+    if (!priciest || s.lastOk!.priceCents! > priciest.lastOk!.priceCents!) priciest = s;
   }
   const cheapestCents = cheapest?.lastOk?.priceCents ?? null;
-  const tiedWithCheapest = statuses.filter((s) => s !== cheapest && s.comparable && s.lastOk!.priceCents === cheapestCents).length;
-  const diffPct =
-    product.myPriceCents != null && cheapestCents != null ? ((product.myPriceCents - cheapestCents) / cheapestCents) * 100 : null;
+  const tiedWithCheapest = mine.filter((s) => s !== cheapest && s.lastOk!.priceCents === cheapestCents).length;
   return {
     product,
     listings: statuses,
+    mine,
     cheapest,
     tiedWithCheapest,
-    diffPct,
+    savingsCents: mine.length >= 2 ? priciest!.lastOk!.priceCents! - cheapestCents! : null,
+    targetGapCents: product.myPriceCents != null && cheapestCents != null ? cheapestCents - product.myPriceCents : null,
     verdict: verdictFor(product.myPriceCents, cheapestCents),
     failing: statuses.filter((s) => s.last && !s.last.ok).length,
     spark: dailyMin(
-      active.map((l) => l.id),
+      active.filter((l) => !myStores || myStores.has(l.store)).map((l) => l.id),
       checks,
       product.currency,
       lastDays(today, SPARK_DAYS),
@@ -138,19 +151,23 @@ export function errorText(error: string | null): string {
 
 export const STOCK_TEXT: Record<Stock, string> = { in: 'Hay stock', out: 'Sin stock', unknown: '—' };
 
-/** Verdict for people: `short` fits a phone, `rest` completes it. The icon + words carry the meaning, not only the color. */
-export function verdictText(s: Pick<ProductSummary, 'verdict' | 'diffPct'>): { icon: string; short: string; rest: string; text: string; tone: 'good' | 'bad' | 'neutral' } {
+/** Verdict for a shopper: `short` fits a phone, `rest` completes it. The icon + words carry the meaning, not only the color. */
+export function verdictText(
+  s: Pick<ProductSummary, 'verdict' | 'targetGapCents' | 'savingsCents' | 'product' | 'listings'>,
+): { icon: string; short: string; rest: string; text: string; tone: 'good' | 'bad' | 'neutral' } {
   const v = (icon: string, short: string, rest: string, tone: 'good' | 'bad' | 'neutral') => ({ icon, short, rest, text: short + rest, tone });
+  const money = (c: number) => formatCents(c, s.product.currency);
   switch (s.verdict) {
-    case 'cheaper':
-      return v('▼', formatPct(s.diffPct!), ' · sos el más barato', 'good');
-    case 'same':
-      return v('＝', 'igual', ' al más barato', 'neutral');
-    case 'pricier':
-      return v('▲', formatPct(s.diffPct!), ' sobre el más barato', 'bad');
-    case 'no-comparable':
-      return v('·', 'sin datos', ' para comparar', 'neutral');
-    case 'no-own-price':
-      return v('·', 'solo seguimiento', '', 'neutral');
+    case 'target-reached':
+      return v('🎯', 'en tu objetivo', s.targetGapCents! < 0 ? ` (${money(-s.targetGapCents!)} abajo)` : '', 'good');
+    case 'above-target':
+      return v('▲', `${money(s.targetGapCents!)} arriba`, ' de tu objetivo', 'neutral');
+    case 'no-target':
+      if (s.savingsCents == null) return v('·', 'una sola tienda', '', 'neutral');
+      if (s.savingsCents === 0) return v('＝', 'mismo precio', ' en todas', 'neutral');
+      return v('▼', `ahorrás ${money(s.savingsCents)}`, ' frente a la más cara', 'good');
+    case 'no-data':
+      // Prices exist, just not in my stores: say so instead of "no data".
+      return s.listings.some((l) => l.comparable) ? v('·', 'sin precio', ' en tus tiendas', 'neutral') : v('·', 'sin datos', ' recientes', 'neutral');
   }
 }

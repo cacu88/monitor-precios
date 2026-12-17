@@ -128,8 +128,8 @@ describe('digest text', () => {
     await queueDay('2026-12-17');
     const [m] = buildMessages('2026-12-17', await pendingAlerts(db, '2026-12-17'));
     expect(m.text).toContain('17/12/2026');
-    expect(m.text).toContain('<b>Yerba &lt;Canarias&gt; &amp; Co</b> · tu precio $ 200');
-    expect(m.text).toContain('<b>Disco</b> quedó por debajo de tu precio: $ 180,50 (antes $ 210)');
+    expect(m.text).toContain('<b>Yerba &lt;Canarias&gt; &amp; Co</b> · objetivo $ 200');
+    expect(m.text).toContain('<b>Disco</b> llegó a tu precio objetivo: $ 180,50 (antes $ 210)');
     expect(m.text).toContain('<b>Disco</b> bajó 14 %: $ 210 → $ 180,50');
     expect(m.ids).toHaveLength(2);
   });
