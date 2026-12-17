@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test';
 
+// 4 rows: the 3 seeded + the one admin.spec creates with the one-step page (checked right away).
 test('the public dashboard loads and a product shows its chart', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Mi precio contra el más barato' })).toBeVisible();
   const rows = page.getByTestId('product-row');
-  await expect(rows).toHaveCount(3);
+  await expect(rows).toHaveCount(4);
 
   const yerba = rows.filter({ hasText: 'Yerba Canarias' });
   await expect(yerba).toContainText('$ 195'); // El Dorado's new price

@@ -1,0 +1,88 @@
+// Product sizes from names ("Arroz 1 kg", "ARROZ ... 1/2 KG.", "arroz-patna-500g", "Agua 6 x 1,5 L"),
+// normalized to grams / millilitres / units so 1 kg = 1000 g and 1 L = 1000 cc. Pure: the admin page
+// imports it in the browser too.
+
+export type Size = { amount: number; unit: 'g' | 'ml' | 'u' };
+
+const UNITS: Record<string, [Size['unit'], number]> = {
+  kg: ['g', 1000], kgs: ['g', 1000], kilo: ['g', 1000], kilos: ['g', 1000],
+  g: ['g', 1], gr: ['g', 1], grs: ['g', 1], gramos: ['g', 1],
+  l: ['ml', 1000], lt: ['ml', 1000], lts: ['ml', 1000], litro: ['ml', 1000], litros: ['ml', 1000],
+  ml: ['ml', 1], cc: ['ml', 1], cm3: ['ml', 1],
+  un: ['u', 1], u: ['u', 1], unid: ['u', 1], unidades: ['u', 1],
+};
+
+// "1 1/2", "1/2", "1.000" (thousands), "1,5", "500".
+const NUM = String.raw`(\d+\s+\d+\/\d+|\d+\/\d+|\d{1,3}(?:\.\d{3})+(?![\d,])|\d+(?:[.,]\d+)?)`;
+const UNIT = String.raw`(kgs?|kilos?|grs?|gramos|g|lts?|litros?|l|ml|cc|cm3|unid|unidades|un|u)`;
+const PACK = new RegExp(String.raw`(?:^|[^\p{L}\d])(\d+)\s*x\s*${NUM}\s*${UNIT}(?![\p{L}\d])`, 'iu');
+const PACK_AFTER = new RegExp(String.raw`(?:^|[^\p{L}\d.,/])${NUM}\s*${UNIT}\s*x\s*(\d+)(?![\p{L}\d])`, 'iu'); // "1,5 L x 6"
+const SINGLE = new RegExp(String.raw`(?:^|[^\p{L}\d.,/])${NUM}\s*${UNIT}(?![\p{L}\d])`, 'giu');
+
+function toNumber(raw: string): number {
+  const mixed = /^(\d+)\s+(\d+)\/(\d+)$/.exec(raw);
+  if (mixed) return Number(mixed[3]) ? Number(mixed[1]) + Number(mixed[2]) / Number(mixed[3]) : NaN;
+  if (/^\d{1,3}(?:\.\d{3})+$/.test(raw)) return Number(raw.replaceAll('.', ''));
+  if (raw.includes('/')) {
+    const [a, b] = raw.split('/').map(Number);
+    return b ? a / b : NaN;
+  }
+  return Number(raw.replace(',', '.'));
+}
+
+/** The product's size, or null when the name has none ("tamaño no detectado"). Packs multiply. */
+export function parseSize(name: string): Size | null {
+  const text = name.normalize('NFD').replace(/\p{M}/gu, '').replace(/[-_]/g, ' ');
+  const pack = PACK.exec(text);
+  const after = pack ? null : PACK_AFTER.exec(text);
+  const [count, num, unitText] = pack ? [pack[1], pack[2], pack[3]] : after ? [after[3], after[1], after[2]] : [];
+  if (count && num && unitText) {
+    const [unit, factor] = UNITS[unitText.toLowerCase()];
+    const amount = Number(count) * toNumber(num) * factor;
+    if (Number.isFinite(amount) && amount > 0) return { amount: Math.round(amount * 100) / 100, unit };
+  }
+  // The last size in the name wins ("Fideos 3 minutos 500 g" → 500 g).
+  let found: Size | null = null;
+  for (const m of text.matchAll(SINGLE)) {
+    const [unit, factor] = UNITS[m[2].toLowerCase()];
+    const amount = toNumber(m[1]) * factor;
+    if (Number.isFinite(amount) && amount > 0) found = { amount: Math.round(amount * 100) / 100, unit };
+  }
+  return found;
+}
+
+/** Same size within 2 % (a "1 kg" and a "1000 g" are the same; 500 g and 1 kg are not). */
+export function sameSize(a: Size | null, b: Size | null): boolean | null {
+  if (!a || !b) return null; // unknown
+  if (a.unit !== b.unit) return false;
+  return Math.abs(a.amount - b.amount) / Math.max(a.amount, b.amount) <= 0.02;
+}
+
+/** "1000 g" → "1 kg", "500 ml" → "500 ml", "6 u" → "6 u". */
+export function formatSize(s: Size): string {
+  if (s.unit === 'g' && s.amount >= 1000) return `${String(s.amount / 1000).replace('.', ',')} kg`;
+  if (s.unit === 'ml' && s.amount >= 1000) return `${String(s.amount / 1000).replace('.', ',')} L`;
+  return `${String(s.amount).replace('.', ',')} ${s.unit}`;
+}
+
+/** Words for comparing names: lowercase, no accents, letters/digits only, no size or filler words. */
+const FILLER = new Set(['de', 'la', 'el', 'en', 'con', 'sin', 'x', 'y', 'para', 'tipo']);
+export function nameWords(name: string): string[] {
+  return name
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/\(.*?\)/g, ' ') // store codes like "(GC1)"
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length > 1 && !FILLER.has(w) && !/^\d+$/.test(w) && !UNITS[w]);
+}
+
+/** Dice coefficient of the words (0..1): extra words on either side lower it ("Leche" vs "Leche descremada"). */
+export function nameSimilarity(a: string, b: string): number {
+  const A = new Set(nameWords(a));
+  const B = new Set(nameWords(b));
+  if (!A.size || !B.size) return 0;
+  let common = 0;
+  for (const w of A) if (B.has(w)) common++;
+  return (2 * common) / (A.size + B.size);
+}

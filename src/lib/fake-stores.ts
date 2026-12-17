@@ -12,8 +12,11 @@ export function fakeStoreOptions(): ClientOptions {
     const u = new URL(url);
     if (u.pathname === '/robots.txt') return new Response('', { status: 404 });
     const products = JSON.parse(readFileSync(new URL('../../fixtures/revoltijo-search.json', import.meta.url), 'utf8')) as { id: number }[];
-    if (u.host === 'www.disco.com.uy' && u.pathname.startsWith('/product/')) {
-      return new Response(readFileSync(new URL('../../fixtures/disco-product.html', import.meta.url), 'utf8'), { headers: { 'content-type': 'text/html' } });
+    if (['www.disco.com.uy', 'www.devoto.com.uy'].includes(u.host) && u.pathname.startsWith('/product/')) {
+      let html = readFileSync(new URL('../../fixtures/disco-product.html', import.meta.url), 'utf8');
+      // A second product for the one-step "new product" test, made from the same page.
+      if (u.pathname.includes('green-chef')) html = html.replaceAll('Arroz parboiled BLUE PATNA 5 kg', 'Arroz patna GREEN CHEF 1 kg').replaceAll('7730114000575', '7730114400016');
+      return new Response(html, { headers: { 'content-type': 'text/html' } });
     }
     if (u.host !== 'www.elrevoltijo.com.uy') return new Response('not found', { status: 404 });
     if (u.pathname === '/wp-json/wc/store/v1/products') return Response.json(products);

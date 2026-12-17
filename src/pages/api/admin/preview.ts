@@ -8,9 +8,11 @@ import { isAdmin } from '../../../lib/auth';
 import { fakeStoreOptions, fakeStoresEnabled } from '../../../lib/fake-stores';
 import { PoliteClient } from '../../../lib/polite-client';
 import { isStoreId } from '../../../lib/stores';
+import { normalizeGtin } from '../../../lib/gtin';
 
 const Body = z.object({
-  productId: z.number().int().positive(),
+  productId: z.number().int().positive().optional(), // absent on the one-step "new product" page
+  ean: z.string().max(20).optional(), // the barcode known so far, when there's no product yet
   store: z.string().refine(isStoreId),
   ref: z.string().max(300).optional(),
   search: z.string().max(60).optional(),
@@ -40,11 +42,15 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   if (!request.headers.get('content-type')?.startsWith('application/json')) return json({ ok: false, message: 'JSON only' }, 415);
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json({ ok: false, message: 'Pedido inválido' }, 400);
-  const { productId, ref, search } = parsed.data;
+  const { productId, ref, search, ean } = parsed.data;
   const store = parsed.data.store as Parameters<typeof previewListing>[1];
 
-  const [product] = await getDb().select({ ean: products.ean }).from(products).where(eq(products.id, productId));
-  if (!product) return json({ ok: false, message: 'Ese producto ya no existe' }, 404);
+  let product: { ean: string | null } = { ean: ean ? normalizeGtin(ean) : null };
+  if (productId != null) {
+    const [row] = await getDb().select({ ean: products.ean }).from(products).where(eq(products.id, productId));
+    if (!row) return json({ ok: false, message: 'Ese producto ya no existe' }, 404);
+    product = row;
+  }
   const client = previewClient();
 
   if (search != null) {

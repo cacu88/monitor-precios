@@ -68,3 +68,38 @@ test('"check this product now" skips what already has today\'s price', async ({ 
   await page.getByRole('button', { name: 'Revisar este producto ahora' }).click();
   await expect(page.getByRole('status')).toHaveText('Nada para revisar: 2 ya tenían precio de hoy.');
 });
+
+test('one-step new product: search once, stores fill in, size guard, create', async ({ page }) => {
+  await login(page);
+  await page.getByRole('link', { name: '+ Nuevo producto' }).click();
+  await page.getByLabel('Buscar producto').fill('green chef 1kg');
+  await page.getByRole('button', { name: 'Buscar' }).click();
+  const choice = page.locator('#choices li').filter({ hasText: 'Arroz patna green chef 1 kg' });
+  await expect(choice).toContainText('En Disco, Devoto');
+  await choice.getByRole('button', { name: 'Elegir' }).click();
+
+  const row = (s: string) => page.locator(`[data-row=${s}]`);
+  await expect(page.getByLabel('Nombre')).toHaveValue('Arroz patna green chef 1 kg');
+  await expect(row('disco')).toContainText('Arroz patna GREEN CHEF 1 kg');
+  await expect(row('disco').getByRole('checkbox')).toBeChecked();
+  await expect(row('devoto').getByRole('checkbox')).toBeChecked();
+  await expect(page.getByLabel('Código de barras')).toHaveValue('7730114400016'); // from the store page
+  await expect(row('geant')).toContainText('No lo encontré');
+  await expect(row('eldorado')).toContainText('No lo encontré'); // fake El Dorado has nothing: doesn't block
+  // El Revoltijo only has the 1/2 kg: offered in the list, never picked for a 1 kg product.
+  await expect(row('revoltijo').getByRole('combobox')).toHaveValue('');
+  await expect(row('revoltijo').getByRole('checkbox')).not.toBeChecked();
+
+  await page.getByLabel('Mi precio en pesos').fill('55');
+  await page.getByRole('button', { name: 'Crear producto' }).click();
+  await expect(page).toHaveURL(/\/admin\/producto\/\d+/);
+  await expect(page.getByTestId('listing')).toHaveCount(2);
+  await expect(page.getByTestId('listing').filter({ hasText: 'Disco' })).toContainText('arroz-patna-green-chef-1-kg/521120');
+
+  // Creating it again warns about the duplicate (does not block).
+  await page.goto('/admin/nuevo');
+  await page.getByLabel('Buscar producto').fill('green chef 1kg');
+  await page.getByRole('button', { name: 'Buscar' }).click();
+  await page.locator('#choices li').filter({ hasText: 'Arroz patna green chef 1 kg' }).getByRole('button', { name: 'Elegir' }).click();
+  await expect(page.locator('#similar')).toContainText('Arroz patna green chef 1 kg');
+});

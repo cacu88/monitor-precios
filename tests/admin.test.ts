@@ -9,7 +9,7 @@ import { createDb, type Db } from '../src/db';
 import { listings, loginFailures, products } from '../src/db/schema';
 import { loadAdminList } from '../src/lib/queries';
 import { setListingActive } from '../src/lib/admin';
-import { addListing, createProduct, InputError, parseOwnPrice, parseRefInput, previewListing, searchStore } from '../src/lib/admin';
+import { addListing, createProduct, createProductWithListings, findSimilar, InputError, parseOwnPrice, parseRefInput, previewListing, searchStore } from '../src/lib/admin';
 import { createSession, isValidSession, loginSucceeded, MAX_FAILURES, passwordMatches, startLoginAttempt, adminPassword } from '../src/lib/auth';
 import { PoliteClient, type FetchLike } from '../src/lib/polite-client';
 import { safePageUrl } from '../src/lib/stores';
@@ -195,5 +195,50 @@ describe('auth', () => {
     for (let i = 0; i < 10; i++) expect(await startLoginAttempt(db, '4.4.4.4', now + 10 * 60_000)).toBeNull();
     expect((await db.select().from(loginFailures)).length).toBe(MAX_FAILURES);
     expect(await startLoginAttempt(db, '4.4.4.4', now + 16 * 60_000)).not.toBeNull();
+  });
+});
+
+describe('one-step new product', () => {
+  const form = (o: Record<string, string>) => {
+    const f = new FormData();
+    for (const [k, v] of Object.entries(o)) f.set(k, v);
+    return f;
+  };
+  test('creates product + stores together, barcode from the store; warns about similar ones', async () => {
+
+    const id = await createProductWithListings(db, form({
+      name: 'Arroz Chef 1 kg', myPrice: '55',
+      listings: JSON.stringify([
+        { store: 'disco', ref: 'arroz-patna-green-chef-1-kg/521120', pageUrl: 'https://www.disco.com.uy/x/p', gtin: '7730114400016' },
+        { store: 'revoltijo', ref: '23409', pageUrl: 'https://evil.example/x' },
+      ]),
+    }));
+    const [p] = await db.select().from(products).where(eq(products.id, id));
+    expect(p.ean).toBe('7730114400016');
+    const ls = await db.select().from(listings).where(eq(listings.productId, id));
+    expect(ls.map((l) => l.store).sort()).toEqual(['disco', 'revoltijo']);
+    expect(ls.find((l) => l.store === 'revoltijo')!.pageUrl).toBeNull(); // other origins are dropped
+
+    expect((await findSimilar(db, 'Otro nombre', '7730114400016'))[0]).toMatchObject({ id, reason: 'barcode' });
+    expect((await findSimilar(db, 'ARROZ GREEN CHEF 1 KG', null))[0]).toMatchObject({ id, reason: 'name' });
+    expect(await findSimilar(db, 'Arroz Chef 500 g', null)).toEqual([]); // other size: not a duplicate
+    for (const n of ['Arroz Chef 1 kg A', 'Arroz Chef 1 kg B', 'Arroz Chef 1 kg C', 'Arroz Chef 1 kg D', 'Arroz Chef 1 kg E']) await createProduct(db, form({ name: n }));
+    const [first] = await findSimilar(db, 'Arroz Chef 1 kg', '7730114400016');
+    expect(first).toMatchObject({ id, reason: 'barcode' }); // barcode match never cut by name matches
+  });
+  test('all or nothing: a store that fails leaves no product behind', async () => {
+
+    await createProductWithListings(db, form({ name: 'Uno', listings: JSON.stringify([{ store: 'revoltijo', ref: '1' }]) }));
+    const before = (await db.select().from(products)).length;
+    await expect(
+      createProductWithListings(db, form({ name: 'Dos', listings: JSON.stringify([{ store: 'disco', ref: 'a/2' }, { store: 'revoltijo', ref: '1' }]) })),
+    ).rejects.toThrow(InputError);
+    expect((await db.select().from(products)).length).toBe(before);
+  });
+  test('rejects bad payloads', async () => {
+
+    for (const listings of ['nope', '[]', JSON.stringify([{ store: 'amazon', ref: '1' }]), JSON.stringify([{ store: 'disco', ref: '' }]), JSON.stringify([{ store: 'disco', ref: 'a/1' }, { store: 'disco', ref: 'b/2' }])]) {
+      await expect(createProductWithListings(db, form({ name: 'X', listings }))).rejects.toThrow(InputError);
+    }
   });
 });

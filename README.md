@@ -21,10 +21,15 @@ El Dorado and El Revoltijo (Salto). "My price" is a made-up shop price. Admin is
   ignored); a store failing 3 days in a row (once, not every day). Alerts go through an
   **outbox**: an alert is marked sent only after Telegram confirms the message that carried it,
   so a crash or a Telegram outage delays alerts instead of losing or duplicating them.
-- **Admin**: add a product (name, barcode, my price), then **search it by name in each store** and
-  check a **live preview** of the price before saving (pasting the store link or the barcode also
-  works). If the product had no barcode, the one the store publishes is filled in. Pause or remove
-  stores; edit or delete products.
+- **Admin, one-step "new product"**: search once, pick the product, and the five stores fill in
+  with a **live preview** each (in parallel from the browser): the same Disco/Devoto/Geant product,
+  El Dorado by barcode (or by name when that finds nothing), El Revoltijo's closest match. Name and
+  barcode come from the store. **Size guard** (1 kg = 1000 g, 1 L = 1000 cc, packs) leaves a store
+  with another size unticked, and a **duplicate warning** links an existing product with the same
+  barcode or a similar name. Product and stores are saved together (all or nothing), then their
+  prices are checked on the server: nothing price-related is taken from the browser.
+- **Admin, per product**: add a store by name search, link or barcode with a live preview; pause
+  or remove stores; edit or delete products; "check now" buttons.
 - **Check now** buttons in the admin (all products, or one): the same polite daily run, from the
   server, only for listings without today's price; a lock stops double runs, and alerts found this
   way are queued for the next scheduled run.

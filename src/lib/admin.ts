@@ -4,6 +4,7 @@ import type { Db } from '../db';
 import { listings, products, scrapeRuns } from '../db/schema';
 import { runScrape, type ScrapeSummary } from './scrape';
 import { computeAlerts, queueAlerts } from './alert-run';
+import { nameSimilarity, parseSize, sameSize } from './sizes';
 import { normalizeGtin } from './gtin';
 import { minorUnitsToCents, parseUyPrice } from './money';
 import type { PoliteClient } from './polite-client';
@@ -283,4 +284,68 @@ export function checkNowMessage(param: string | null): string | null {
   const [ok, failed, skipped] = m.slice(1).map(Number);
   if (ok + failed === 0) return `Nada para revisar: ${skipped} ya tenían precio de hoy.`;
   return `Revisados: ${ok} con precio${failed ? `, ${failed} con error` : ''}${skipped ? ` (${skipped} ya tenían precio de hoy)` : ''}.`;
+}
+
+// --- One-step "new product": duplicates warning + product and stores saved together ---
+
+export type Similar = { id: number; name: string; reason: 'barcode' | 'name' };
+
+/** Products that look like this one (same barcode, or a very similar name of the same size). Warns, never blocks. */
+export async function findSimilar(db: Db, name: string, ean: string | null): Promise<Similar[]> {
+  const code = ean ? normalizeGtin(ean) : null;
+  const all = await db.select({ id: products.id, name: products.name, ean: products.ean }).from(products);
+  const size = parseSize(name);
+  const out: Similar[] = [];
+  for (const p of all) {
+    if (code && p.ean === code) out.push({ id: p.id, name: p.name, reason: 'barcode' });
+    else if (name.trim() && nameSimilarity(name, p.name) >= 0.6 && sameSize(size, parseSize(p.name)) !== false) {
+      out.push({ id: p.id, name: p.name, reason: 'name' });
+    }
+  }
+  return out.sort((a, b) => (a.reason === b.reason ? 0 : a.reason === 'barcode' ? -1 : 1)).slice(0, 5); // barcode first
+}
+
+const NewListings = z
+  .array(z.object({ store: z.string(), ref: z.string().max(300), pageUrl: z.string().max(500).nullish(), gtin: z.string().max(20).nullish() }))
+  .max(Object.keys(STORES).length);
+
+/**
+ * Creates the product and its stores as one unit: every store ref is validated first (same rules
+ * as adding one by one); if inserting the stores fails, the product is removed again, so a failed
+ * save never leaves a half product behind. Prices are NOT taken from the browser: the caller runs
+ * checkNow() afterwards.
+ */
+export async function createProductWithListings(db: Db, form: FormData): Promise<number> {
+  const data = parseProductForm(form);
+  let raw: unknown;
+  try {
+    raw = JSON.parse(String(form.get('listings') ?? '[]'));
+  } catch {
+    throw new InputError('Datos de tiendas inválidos');
+  }
+  const parsed = NewListings.safeParse(raw);
+  if (!parsed.success) throw new InputError('Datos de tiendas inválidos');
+  const rows: { store: StoreId; ref: string; pageUrl: string | null }[] = [];
+  let gtinFromStore: string | null = null;
+  for (const l of parsed.data) {
+    if (!isStoreId(l.store)) throw new InputError('Tienda desconocida');
+    if (rows.some((r) => r.store === l.store)) throw new InputError(`${STORES[l.store].name} está dos veces`);
+    rows.push({ store: l.store, ref: parseRefInput(l.store, l.ref, data.ean), pageUrl: safePageUrl(l.store, l.pageUrl) });
+    gtinFromStore ??= normalizeGtin(l.gtin ?? '');
+  }
+  if (!rows.length) throw new InputError('Elegí al menos una tienda');
+
+  let step: 'product' | 'listings' = 'product';
+  try {
+    // One transaction: a failure anywhere (or a dropped connection) leaves nothing behind.
+    return await db.transaction(async (tx) => {
+      const [{ id }] = await tx.insert(products).values({ ...data, ean: data.ean ?? gtinFromStore }).returning({ id: products.id });
+      step = 'listings';
+      await tx.insert(listings).values(rows.map((r) => ({ ...r, productId: id })));
+      return id;
+    });
+  } catch (e) {
+    if (!isUnique(e)) throw e;
+    throw new InputError(step === 'product' ? 'Ya hay un producto con ese código de barras' : 'Alguna de esas tiendas ya está en otro producto con ese mismo artículo');
+  }
 }

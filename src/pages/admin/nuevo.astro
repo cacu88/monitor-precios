@@ -1,0 +1,312 @@
+---
+// One-step "new product": search once, pick the product, see the five stores fill in (live preview
+// per store, in parallel from the browser), set my price, confirm. The server saves product + stores
+// together and then checks their prices itself (nothing price-related is taken from the browser).
+import Base from '../../layouts/Base.astro';
+import { getDb } from '../../db';
+import { checkNow, createProductWithListings, InputError } from '../../lib/admin';
+import { isAdmin } from '../../lib/auth';
+import { serverStoreOptions } from '../../lib/fake-stores';
+import { PoliteClient } from '../../lib/polite-client';
+import { STORES } from '../../lib/stores';
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+if (!isAdmin(Astro.cookies)) return Astro.redirect('/admin/login', 303);
+
+let error = '';
+if (Astro.request.method === 'POST') {
+  const db = getDb();
+  const form = await Astro.request.formData();
+  try {
+    const id = await createProductWithListings(db, form);
+    let flag = '';
+    try {
+      const s = await checkNow(db, new PoliteClient(serverStoreOptions()), id);
+      flag = `?revisado=${s.ok}-${s.failed}-${s.skipped}`;
+    } catch (e) {
+      // Already saved: a failed check must not turn into an error page (a retry would duplicate it).
+      // Prices come with the next check; "another run in progress" is an InputError and lands here too.
+      if (!(e instanceof InputError)) console.error('check after create failed', e);
+    }
+    return Astro.redirect(`/admin/producto/${id}${flag}`, 303);
+  } catch (e) {
+    if (!(e instanceof InputError)) throw e;
+    error = e.message;
+  }
+}
+const stores = Object.values(STORES).map((s) => ({ id: s.id, name: s.name + (s.city ? ` (${s.city})` : '') }));
+const input = 'mt-1 w-full rounded-md border border-stone-300 px-3 py-2';
+---
+<Base title="Nuevo producto · Administrar" admin>
+  <a href="/admin" class="text-sm text-stone-500 hover:text-stone-900">← Productos</a>
+  <h1 class="mt-2 text-2xl font-bold tracking-tight">Nuevo producto</h1>
+  {error && <p class="mt-3 text-sm text-red-700" role="alert">{error}</p>}
+
+  <section class="mt-4 max-w-2xl">
+    <form id="find" class="flex gap-2">
+      <input name="q" required minlength="3" maxlength="60" placeholder="¿Qué producto? Ej.: arroz chef 1 kg" aria-label="Buscar producto" class="w-full rounded-md border border-stone-300 px-3 py-2" />
+      <button class="rounded-md bg-stone-900 px-4 py-2 font-medium text-white hover:bg-stone-700">Buscar</button>
+    </form>
+    <p class="mt-1 text-xs text-stone-500">Busca en Disco, Devoto, Geant y El Dorado. Elegí el producto exacto (fijate el tamaño).</p>
+    <ul id="choices" class="mt-3 divide-y divide-stone-100 rounded-lg border border-stone-200 bg-white empty:hidden"></ul>
+  </section>
+
+  <form id="create" method="post" class="mt-6 hidden max-w-3xl space-y-4">
+    <input type="hidden" name="listings" value="[]" />
+    <div class="grid gap-3 sm:grid-cols-3">
+      <label class="block text-sm sm:col-span-2"><span class="text-stone-700">Nombre</span><input name="name" required minlength="2" maxlength="120" class={input} /></label>
+      <label class="block text-sm"><span class="text-stone-700">Código de barras</span><input name="ean" inputmode="numeric" maxlength="20" class={input} /></label>
+      <label class="block text-sm"><span class="text-stone-700">Mi precio en pesos</span><input name="myPrice" inputmode="decimal" placeholder="54 o 54,90" maxlength="20" class={input} /></label>
+    </div>
+    <div id="similar" class="space-y-1 text-sm text-amber-800 empty:hidden" role="status"></div>
+
+    <div>
+      <h2 class="mb-2 text-sm font-semibold uppercase tracking-wide text-stone-500">Tiendas</h2>
+      <ul class="divide-y divide-stone-100 rounded-lg border border-stone-200 bg-white">
+        {stores.map((s) => (
+          <li class="grid gap-2 px-4 py-3 sm:grid-cols-[9rem_1fr]" data-row={s.id}>
+            <label class="flex items-start gap-2 font-medium"><input type="checkbox" data-include class="mt-1" disabled /> {s.name}</label>
+            <div class="min-w-0 text-sm">
+              <select data-pick class="hidden w-full rounded-md border border-stone-300 px-2 py-1 text-sm" aria-label={`Producto en ${s.name}`}></select>
+              <p data-status class="text-stone-500">—</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+    <div class="flex items-center gap-3">
+      <button class="rounded-md bg-stone-900 px-4 py-2 font-medium text-white hover:bg-stone-700 disabled:opacity-60">Crear producto</button>
+      <span class="text-xs text-stone-500">Después de crearlo se revisan sus precios.</span>
+    </div>
+  </form>
+</Base>
+
+<script>
+  import { formatCents } from '../../lib/money';
+  import { formatSize, nameSimilarity, parseSize, sameSize } from '../../lib/sizes';
+
+  type Hit = { ref: string; name: string; priceCents: number | null; currency: 'UYU' | 'USD'; inStock: boolean | null; note?: string };
+  type Preview = { ok: boolean; ref: string | null; message?: string; name?: string | null; priceCents?: number; currency?: 'UYU' | 'USD'; stock?: string; url?: string | null; gtin?: string | null };
+  type Row = { ref: string | null; pageUrl: string | null; gtin: string | null; name: string | null };
+
+  const CHAINS = ['disco', 'devoto', 'geant'] as const;
+  const find = document.querySelector<HTMLFormElement>('#find')!;
+  const choices = document.querySelector<HTMLUListElement>('#choices')!;
+  const create = document.querySelector<HTMLFormElement>('#create')!;
+  const field = (n: string) => create.querySelector<HTMLInputElement>(`[name=${n}]`)!;
+  const rowEl = (s: string) => create.querySelector<HTMLLIElement>(`[data-row=${s}]`)!;
+  const rows: Record<string, Row> = {};
+  let term = '';
+  let run = 0; // a newer product choice cancels the answers of an older one
+  const seq: Record<string, number> = {}; // per store: a newer pick in its list cancels an older preview
+  const bump = (store: string) => (seq[store] = (seq[store] ?? 0) + 1);
+
+  const el = (tag: string, text: string, cls = '') => {
+    const e = document.createElement(tag);
+    e.textContent = text;
+    e.className = cls;
+    return e;
+  };
+
+  async function api(path: string, body: object) {
+    const res = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (res.status === 401) {
+      location.href = '/admin/login'; // expired session: don't show it as "no results"
+      throw new Error('La sesión venció: volvé a entrar.');
+    }
+    return res.json();
+  }
+  const search = (store: string, q: string): Promise<Hit[]> =>
+    api('/api/admin/preview', { store, search: q }).then((r) => (r.ok ? r.hits : []), () => []);
+  const preview = (store: string, ref: string): Promise<Preview> =>
+    api('/api/admin/preview', { store, ref, ean: field('ean').value || undefined }).catch((e) => ({ ok: false, ref: null, message: e.message }));
+
+  /** Status line of a store row: product, price, stock, and size check against the name field. */
+  function show(store: string, p: Preview | null, text?: string, tone = 'text-stone-500') {
+    const status = rowEl(store).querySelector<HTMLParagraphElement>('[data-status]')!;
+    const include = rowEl(store).querySelector<HTMLInputElement>('[data-include]')!;
+    if (!p) {
+      status.replaceChildren(el('span', text ?? '—', tone));
+      include.checked = false; // nothing confirmed for this store
+      include.disabled = true;
+      return;
+    }
+    if (!p.ok) {
+      const blocked = /no responde a este servidor/.test(p.message ?? '');
+      status.replaceChildren(el('span', p.message ?? 'No se pudo leer', blocked ? 'text-amber-700' : 'text-stone-500'));
+      include.disabled = !blocked || !rows[store]?.ref;
+      include.checked = blocked && !!rows[store]?.ref; // blocked ≠ missing: the daily run checks it from elsewhere
+      return;
+    }
+    rows[store] = { ref: p.ref, pageUrl: p.url ?? null, gtin: p.gtin ?? null, name: p.name ?? null };
+    const parts = [el('span', `${p.name ?? ''} · `, 'text-stone-900'), el('strong', formatCents(p.priceCents!, p.currency))];
+    if (p.stock === 'out') parts.push(el('span', ' · sin stock', 'text-stone-500'));
+    const mine = parseSize(field('name').value);
+    const theirs = parseSize(p.name ?? '');
+    const same = sameSize(mine, theirs);
+    if (same === false) parts.push(el('span', ` · ⚠ tamaño distinto (${formatSize(theirs!)} vs ${formatSize(mine!)})`, 'text-amber-700'));
+    else if (same === null) parts.push(el('span', ' · tamaño no detectado', 'text-stone-400'));
+    status.replaceChildren(...parts);
+    include.disabled = false;
+    include.checked = same !== false;
+  }
+
+  /** Candidate list for a store (pick another one, or none). Picking previews it. */
+  function offer(store: string, hits: Hit[], picked: string | null, my: number) {
+    const select = rowEl(store).querySelector<HTMLSelectElement>('[data-pick]')!;
+    select.replaceChildren(el('option', '— no agregar —'), ...hits.map((h) => {
+      const o = el('option', `${h.name}${h.priceCents != null ? ' · ' + formatCents(h.priceCents, h.currency) : ''}`) as HTMLOptionElement;
+      o.value = h.ref;
+      return o;
+    }));
+    (select.firstChild as HTMLOptionElement).value = '';
+    select.value = picked ?? '';
+    select.classList.toggle('hidden', hits.length === 0);
+    select.onchange = () => {
+      if (select.value) return load(store, select.value, my);
+      bump(store); // cancels a preview still on its way
+      delete rows[store];
+      show(store, null, 'No se agrega');
+    };
+  }
+
+  async function load(store: string, ref: string, my: number) {
+    const mine = bump(store);
+    rows[store] = { ref, pageUrl: null, gtin: null, name: null };
+    show(store, null, 'Consultando la tienda…');
+    const p = await preview(store, ref);
+    if (my !== run || mine !== seq[store]) return;
+    show(store, p);
+    if (p.ok && p.gtin && !field('ean').value) {
+      field('ean').value = p.gtin;
+      checkSimilar();
+    }
+  }
+
+  /** Best candidate: same size as the name typed/picked and most words in common. */
+  function best(hits: Hit[]): string | null {
+    const mine = parseSize(field('name').value);
+    const scored = hits
+      .map((h) => ({ h, sim: nameSimilarity(field('name').value, h.name), size: sameSize(mine, parseSize(h.name)) }))
+      .filter((x) => x.sim >= 0.5 && x.size !== false)
+      .sort((a, b) => b.sim - a.sim);
+    return scored[0]?.h.ref ?? null;
+  }
+
+  async function choose(base: { name: string; ean: string | null; chainRef: string | null; chains: string[] }) {
+    const my = ++run;
+    for (const k of Object.keys(rows)) delete rows[k];
+    for (const s of Object.keys(seq)) bump(s);
+    field('name').value = base.name;
+    field('ean').value = base.ean ?? '';
+    create.classList.remove('hidden');
+    create.querySelectorAll<HTMLInputElement>('[data-include]').forEach((c) => ((c.checked = false), (c.disabled = true)));
+    checkSimilar();
+
+    // Disco / Devoto / Geant: the same ref in every chain that lists it; otherwise their own candidates.
+    const chainJobs = CHAINS.map(async (s) => {
+      if (base.chainRef && base.chains.includes(s)) {
+        offer(s, [], null, my);
+        return load(s, base.chainRef, my);
+      }
+      show(s, null, 'Buscando…');
+      const hits = await search(s, term);
+      if (my !== run) return;
+      const pick = best(hits);
+      offer(s, hits, pick, my);
+      if (pick) return load(s, pick, my);
+      show(s, null, hits.length ? 'Elegí uno de la lista si corresponde' : 'No lo encontré en su lista de productos');
+    });
+
+    // El Revoltijo: no barcodes, always candidates by name.
+    const revoltijo = (async () => {
+      show('revoltijo', null, 'Buscando…');
+      const hits = await search('revoltijo', term);
+      if (my !== run) return;
+      const pick = best(hits);
+      offer('revoltijo', hits, pick, my);
+      if (pick) return load('revoltijo', pick, my);
+      show('revoltijo', null, hits.length ? 'Elegí uno de la lista si corresponde' : 'Sin resultados');
+    })();
+
+    // El Dorado: by barcode once it is known (from the pick or a chain's preview); else by name.
+    show('eldorado', null, 'Esperando el código de barras…');
+    await Promise.allSettled(base.ean ? [] : chainJobs);
+    if (my !== run) return;
+    const ean = field('ean').value;
+    if (ean) {
+      offer('eldorado', [], null, my);
+      await load('eldorado', ean, my);
+      if (rows.eldorado?.name || my !== run) return;
+    }
+    delete rows.eldorado; // the barcode lookup failed: nothing from it may be submitted
+    const hits = await search('eldorado', term);
+    if (my !== run) return;
+    offer('eldorado', hits, null, my); // several SKUs can share a name: the owner picks
+    show('eldorado', null, hits.length ? (ean ? 'No lo encontré por código: elegí de la lista si corresponde' : 'Elegí uno de la lista si corresponde') : 'No lo encontré');
+    await Promise.allSettled([...chainJobs, revoltijo]);
+  }
+
+  async function checkSimilar() {
+    const box = create.querySelector<HTMLDivElement>('#similar')!;
+    const r = await api('/api/admin/similar', { name: field('name').value, ean: field('ean').value || null }).catch(() => null);
+    if (!r?.ok) return;
+    box.replaceChildren(...r.similar.map((s: { id: number; name: string; reason: string }) => {
+      const p = el('p', `⚠ ${s.reason === 'barcode' ? 'Ya hay un producto con ese código de barras' : 'Ya tenés un producto parecido'}: `);
+      const a = el('a', s.name, 'underline') as HTMLAnchorElement;
+      a.href = `/admin/producto/${s.id}`;
+      p.append(a);
+      return p;
+    }));
+  }
+  field('name').addEventListener('change', checkSimilar);
+  field('ean').addEventListener('change', checkSimilar);
+
+  find.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    term = find.querySelector<HTMLInputElement>('[name=q]')!.value.trim();
+    choices.replaceChildren(el('li', 'Buscando…', 'px-4 py-3 text-sm text-stone-500'));
+    const [chains, eldorado] = await Promise.all([Promise.all(CHAINS.map((s) => search(s, term))), search('eldorado', term)]);
+    const byRef = new Map<string, { hit: Hit; chains: string[] }>();
+    chains.forEach((hits, i) => hits.forEach((h) => {
+      const cur = byRef.get(h.ref) ?? { hit: h, chains: [] };
+      cur.chains.push(CHAINS[i]);
+      byRef.set(h.ref, cur);
+    }));
+    const items: HTMLLIElement[] = [];
+    const add = (label: string, sub: string, onPick: () => void) => {
+      const li = el('li', '', 'flex items-center justify-between gap-3 px-4 py-2 text-sm') as HTMLLIElement;
+      const text = el('div', '');
+      text.append(el('p', label, 'font-medium'), el('p', sub, 'text-xs text-stone-500'));
+      const b = el('button', 'Elegir', 'rounded-md border border-stone-300 px-3 py-1 hover:bg-stone-50') as HTMLButtonElement;
+      b.type = 'button';
+      b.onclick = () => {
+        choices.replaceChildren();
+        onPick();
+      };
+      li.append(text, b);
+      items.push(li);
+    };
+    const names: Record<string, string> = { disco: 'Disco', devoto: 'Devoto', geant: 'Geant' };
+    for (const { hit, chains: cs } of [...byRef.values()].slice(0, 10)) {
+      add(hit.name, `En ${cs.map((c) => names[c]).join(', ')}`, () => choose({ name: hit.name, ean: null, chainRef: hit.ref, chains: cs }));
+    }
+    for (const h of eldorado.slice(0, 8)) {
+      add(h.name, `El Dorado${h.priceCents != null ? ' · ' + formatCents(h.priceCents) : ''} · código ${h.ref}`, () => choose({ name: h.name, ean: h.ref, chainRef: null, chains: [] }));
+    }
+    choices.replaceChildren(...(items.length ? items : [el('li', 'Sin resultados. Probá con menos palabras.', 'px-4 py-3 text-sm text-stone-500')]));
+  });
+
+  create.addEventListener('submit', (e) => {
+    const chosen = Object.entries(rows)
+      .filter(([s, r]) => r.ref && !rowEl(s).querySelector<HTMLInputElement>('[data-include]')!.disabled && rowEl(s).querySelector<HTMLInputElement>('[data-include]')!.checked)
+      .map(([store, r]) => ({ store, ref: r.ref, pageUrl: r.pageUrl, gtin: r.gtin }));
+    if (!chosen.length) {
+      e.preventDefault();
+      alert('Marcá al menos una tienda.');
+      return;
+    }
+    field('listings').value = JSON.stringify(chosen);
+    create.querySelector<HTMLButtonElement>('button')!.disabled = true;
+  });
+</script>

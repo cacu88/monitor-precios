@@ -147,3 +147,10 @@ Dates via `todayInMontevideo()`, never `toISOString()`.
 
 Later/optional: CSV export, weekly summary, suggested price, WhatsApp alerts,
 daily USD rate to compare across currencies.
+
+## 2026-12-17 — One-step "new product"
+/admin/nuevo: search once → stores fill in (preview per store, parallel) → size guard + duplicate warning →
+create (product + listings all or nothing) → checkNow for that product. Reviewed as a plan with
+segunda-opinion (Gemini): taken — verify each store live before ticking, El Dorado barcode→name fallback,
+all-or-nothing save, prices never from the browser, warn (not block) on duplicates, cut camera/batch.
+Not taken: "Vercel is blocked by El Revoltijo" (it answers Vercel; blocked is shown as addable anyway).

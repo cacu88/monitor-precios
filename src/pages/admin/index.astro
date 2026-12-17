@@ -65,15 +65,17 @@ const input = 'mt-1 w-full rounded-md border border-stone-300 px-3 py-2';
     {rows.length === 0 && <li class="px-4 py-6 text-center text-sm text-stone-500">Todavía no hay productos.</li>}
   </ul>
 
-  <section class="mt-8 max-w-md">
-    <h2 class="text-lg font-semibold">Nuevo producto</h2>
+  <a href="/admin/nuevo" class="mt-6 inline-block rounded-md bg-stone-900 px-4 py-2 font-medium text-white hover:bg-stone-700">+ Nuevo producto</a>
+
+  <details class="mt-8 max-w-md" open={!!error}>
+    <summary class="cursor-pointer text-sm text-stone-600">Crear a mano (sin buscar en las tiendas)</summary>
     <form method="post" class="mt-3 space-y-3">
       <input type="hidden" name="action" value="create" />
       <label class="block text-sm"><span class="text-stone-700">Nombre</span><input name="name" required minlength="2" maxlength="120" class={input} /></label>
       <label class="block text-sm"><span class="text-stone-700">Código de barras <span class="text-stone-400">(opcional)</span></span><input name="ean" inputmode="numeric" maxlength="20" class={input} /></label>
       <label class="block text-sm"><span class="text-stone-700">Mi precio en pesos <span class="text-stone-400">(opcional)</span></span><input name="myPrice" inputmode="decimal" placeholder="198 o 109,90" maxlength="20" class={input} /></label>
       {error && <p class="text-sm text-red-700" role="alert">{error}</p>}
-      <button class="rounded-md bg-stone-900 px-4 py-2 font-medium text-white hover:bg-stone-700">Crear y elegir tiendas</button>
+      <button class="rounded-md border border-stone-300 px-4 py-2 font-medium hover:bg-stone-50">Crear y elegir tiendas</button>
     </form>
-  </section>
+  </details>
 </Base>
