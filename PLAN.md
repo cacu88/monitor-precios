@@ -137,7 +137,9 @@ Dates via `todayInMontevideo()`, never `toISOString()`.
    user creates Turso db + Vercel project + repo secrets, prod migrate, README live link.
    2026-12-17: landing ("Cómo funciona" + example Telegram alert built by buildMessages from
    src/lib/alert-sample.ts, shared with telegram:test), footer, og tags, README (EN), LICENSE DONE.
-   Pending (user accounts): GitHub repo, Turso, Vercel, secrets, prod:migrate, live link.
+   LIVE 2026-12-17: https://monitor-precios-pearl.vercel.app · repo github.com/cacu88/monitor-precios.
+   Turso db monitor-precios (sa-east-1) migrated + seeded; repo secrets set. El Revoltijo 403s
+   datacenter IPs → CI SKIP_STORES=revoltijo, owner's Mac runs scripts/local-scrape.sh at 10:00 (launchd).
 
 Later/optional: CSV export, weekly summary, suggested price, WhatsApp alerts,
 daily USD rate to compare across currencies.

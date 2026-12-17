@@ -5,7 +5,7 @@ Every morning it reads the public price and stock of each product in five Urugua
 shows **my price vs. the cheapest one** on a dashboard and sends a **Telegram alert** when a
 competitor goes below my price, a price drops 10 % or more, stock changes or a store stops answering.
 
-**Live demo:** _link added after deploy_ — a basket of 8 real products in Disco, Devoto, Geant,
+**Live demo:** [monitor-precios-pearl.vercel.app](https://monitor-precios-pearl.vercel.app) — a basket of 8 real products in Disco, Devoto, Geant,
 El Dorado and El Revoltijo (Salto). "My price" is a made-up shop price. Admin is behind a password.
 (The app speaks Spanish and uses Uruguayan pesos, as it was built for the Uruguayan market.)
 
