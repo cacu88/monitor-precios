@@ -2,7 +2,7 @@
 // "Mis tiendas": the stores this visitor can buy at. Saved in a cookie by /preferencias.
 import { STORES } from '../lib/stores';
 
-type Props = { selected: ReadonlySet<string> | null; back: 'panel' | 'lista' };
+type Props = { selected: ReadonlySet<string> | null; back: 'lista' | 'productos' };
 const { selected, back } = Astro.props;
 const all = Object.values(STORES);
 const summary = selected ? all.filter((s) => selected.has(s.id)).map((s) => s.name).join(', ') : 'todas';

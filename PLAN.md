@@ -194,3 +194,10 @@ Also silences "failing" alerts of the other stores. Deploy order: prod:migrate B
 src/lib/prefs.ts: logged-in owner → settings rows my_stores / my_list (no migration); visitors → cookies as before.
 First read with no row takes over that browser's cookie. Saves also write the cookie, so the list doesn't vanish
 when the 7-day session ends; edits made logged out stay in that browser only (/lista says which case applies).
+
+## 2026-12-17 — Home = the shopping list as a notebook
+/ is the list (old /lista redirects there); the price table + "Cómo funciona" moved to /productos. Grouped by
+basket.split; crossed-out items = prefs "done" (cookie mis_tachados / settings my_done, no migration). One tap =
+POST /preferencias kind=item, op "tick:12" (applyItemOp in shopper.ts); the script in index.astro queues the
+requests (each rewrites the whole list) and swaps in the server's HTML. Styles: .sheet* in global.css, heights in
+multiples of --line. Font Patrick Hand (OFL) self-hosted in public/fonts.

@@ -1,116 +1,249 @@
 ---
+// Home: the shopping list, written on a notebook page. Items are grouped by the store of mine
+// where each one is cheapest today. Every action is a plain form POST to /preferencias; the
+// script below only saves the page reload.
 import Base from '../layouts/Base.astro';
-import Sparkline from '../components/Sparkline.astro';
+import MyStores from '../components/MyStores.astro';
 import { getDb } from '../db';
 import { shortDay, todayInMontevideo } from '../lib/dates';
-import { verdictText } from '../lib/dashboard';
-import { formatCents, formatUnitPrice } from '../lib/money';
-import { bestOfKind, bestValue, kindOf } from '../lib/sizes';
-import { lastCheckDay, loadDashboard } from '../lib/queries';
-import { buildMessages } from '../lib/alert-run';
-import { sampleAlerts } from '../lib/alert-sample';
-import MyStores from '../components/MyStores.astro';
+import { formatCents } from '../lib/money';
 import { loadPrefs } from '../lib/prefs';
+import { lastCheckDay, loadDashboard } from '../lib/queries';
+import { computeBasket, MAX_QTY } from '../lib/shopper';
 
+Astro.response.headers.set('Cache-Control', 'private, no-store'); // depends on the visitor's cookies
 const db = getDb();
 const today = todayInMontevideo();
-Astro.response.headers.set('Cache-Control', 'private, no-store'); // depends on the visitor's cookies
-const { myStores, list } = await loadPrefs(db, Astro.cookies);
+const { myStores, list, done, synced } = await loadPrefs(db, Astro.cookies);
 const [rows, last] = await Promise.all([loadDashboard(db, today, myStores), lastCheckDay(db)]);
-const valueItems = rows.map((r) => ({ id: r.product.id, name: r.product.name, kind: r.product.kind, unit: r.unit, currency: r.product.currency }));
-const best = bestValue(valueItems);
-const bestKind = bestOfKind(valueItems); // product id → how many of its type were compared
-const inList = rows.filter((r) => list.has(r.product.id)).length; // deleted products don't count
-const stores = new Set(rows.flatMap((r) => r.listings.map((l) => l.storeName)));
-const tone = { good: 'text-emerald-700', bad: 'text-red-700', neutral: 'text-stone-500' };
-// The example alert is built by the same code that sends the real ones (names are HTML-escaped there).
-const example = buildMessages(today, sampleAlerts(today))[0].text;
-const steps = [
-  ['Cargás los productos que comprás', 'Lo buscás una vez y se encuentra en cada supermercado, con el precio a la vista antes de guardarlo. Si querés, le ponés un precio objetivo.'],
-  ['Cada mañana se revisan las tiendas', 'Un proceso automático lee el precio y el stock públicos de cada producto. Respeta el robots.txt de cada sitio y espera entre pedidos.'],
-  ['Elegís dónde comprar', 'Marcás tus tiendas y armás tu lista: ves cuánto sale todo en cada una y cuánto ahorrás comprando cada cosa donde está más barata.'],
-  ['Te avisa por Telegram', 'Cuando un producto llega a tu precio objetivo, cuando baja 10 % o más, cuando cambia el stock o cuando una tienda deja de responder.'],
-];
+const basket = computeBasket(rows, list);
+const { split, bestSingle } = basket;
+const money = (c: number) => formatCents(c, 'UYU');
+
+type Line = { id: number; name: string; qty: number; price: string | null };
+const groups: { title: string; lines: Line[] }[] = split.byStore.map((g) => ({
+  title: g.name,
+  lines: g.items.map((i) => ({ id: i.id, name: i.name, qty: i.qty, price: money(i.cents) })),
+}));
+const placed = new Set(split.byStore.flatMap((g) => g.items.map((i) => i.id)));
+// In the list, but out of the total: no recent price in my stores, or priced in another currency.
+const rest = rows.filter((r) => list.has(r.product.id) && !placed.has(r.product.id));
+if (rest.length) {
+  groups.push({
+    title: 'Sin precio en mis tiendas',
+    lines: rest.map((r) => {
+      const qty = list.get(r.product.id)!;
+      const c = r.cheapest?.lastOk;
+      return { id: r.product.id, name: r.product.name, qty, price: c ? formatCents(c.priceCents! * qty, c.currency!) : null };
+    }),
+  });
+  if (rest.every((r) => r.cheapest)) groups.at(-1)!.title = 'En otra moneda';
+}
+const lines = groups.flatMap((g) => g.lines);
+const anyDone = lines.some((l) => done.has(l.id));
+const addable = rows.filter((r) => !list.has(r.product.id));
+const example = rows.filter((r) => r.cheapest && r.product.currency === 'UYU').slice(0, 5);
+const dateText = new Intl.DateTimeFormat('es-UY', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${today}T12:00:00Z`));
+const small = 'rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm hover:bg-stone-50';
+const pen = 'h-8 min-w-8 cursor-pointer rounded border border-current px-2 text-lg leading-none disabled:opacity-30';
 ---
-<Base title="Monitor de precios · supermercados de Uruguay">
-  <section class="mb-6">
-    <h1 class="text-2xl font-bold tracking-tight">¿Dónde está más barato hoy?</h1>
-    <p class="mt-1 max-w-2xl text-stone-600">
-      {rows.length} productos de supermercado en {stores.size} tiendas ({[...stores].join(', ')}), revisados una vez por día.
-    </p>
-    <p class="mt-2 text-sm text-stone-500">
-      <a href="/lista" class="font-medium text-stone-900 underline underline-offset-2">🛒 Mi lista{inList > 0 && ` (${inList})`}</a>{' · '}
-      {last ? <>Precios del {shortDay(last.day)}{last.day === today && ' (hoy)'}: {last.ok} leídos{last.failed > 0 && `, ${last.failed} con error`}</> : 'Todavía no hubo ninguna revisión.'}
-    </p>
-    <div class="mt-3 max-w-2xl"><MyStores selected={myStores} back="panel" /></div>
-  </section>
+<Base title="Mi lista de compras · Monitor de precios" current="lista">
+  <div class="mx-auto max-w-xl" data-notebook>
+    <section class="sheet" data-testid="notebook">
+      <div class="sheet-rings" aria-hidden="true"></div>
+      <div class="sheet-body">
+        <header class="sheet-text flex flex-wrap items-baseline justify-between gap-x-4">
+          <h1 class="sheet-title">Lista de compras</h1>
+          <p>{dateText}</p>
+        </header>
 
-  {rows.length === 0 ? (
-    <p class="rounded-lg border border-dashed border-stone-300 p-8 text-center text-stone-500">No hay productos cargados.</p>
-  ) : (
-    <div class="overflow-x-auto rounded-lg border border-stone-200 bg-white">
-      <table class="w-full text-sm">
-        <thead class="bg-stone-100 text-left text-xs uppercase tracking-wide text-stone-500">
-          <tr>
-            <th class="px-3 py-2">Producto</th>
-            <th class="px-3 py-2 text-right">Más barato</th>
-            <th class="px-3 py-2">Ahorro u objetivo</th>
-            <th class="hidden px-3 py-2 sm:table-cell">Más barato, 30 días</th>
-            <th class="hidden px-3 py-2 sm:table-cell">Revisión</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-stone-100">
-          {rows.map((r) => {
-            const v = verdictText(r);
-            const c = r.cheapest?.lastOk;
-            return (
-              <tr class="hover:bg-stone-50" data-testid="product-row">
-                <td class="px-3 py-2"><a href={`/producto/${r.product.id}`} class="font-medium text-stone-900 underline-offset-2 hover:underline">{r.product.name}</a>
-                  {bestKind.has(r.product.id) ? (
-                    <span class="block text-xs text-emerald-700" data-testid="best-of-kind">✓ el más barato por {r.unit!.per} de {kindOf(r.product).toLowerCase()} ({bestKind.get(r.product.id)})</span>
-                  ) : best.has(r.product.id) && <span class="block text-xs text-emerald-700" data-testid="best-value">✓ conviene esta presentación (por {r.unit!.per})</span>}
-                  {r.failing > 0 && <span class="block text-xs text-amber-700 sm:hidden">⚠ {r.failing} con error</span>}
-                </td>
-                <td class="px-3 py-2 text-right tabular-nums">
-                  {c ? <>{formatCents(c.priceCents!, c.currency!)}<span class="block text-xs text-stone-500">{r.cheapest!.storeName}{r.tiedWithCheapest > 0 && ` y ${r.tiedWithCheapest} más`}</span>{r.unit && <span class="block text-xs text-stone-500" data-testid="unit-price">{formatUnitPrice(r.unit, r.product.currency)}</span>}</> : '—'}
-                </td>
-                <td class={`px-3 py-2 ${tone[v.tone]}`}><span aria-hidden="true">{v.icon}</span> <span class="whitespace-nowrap">{v.short}</span><span class="hidden sm:inline">{v.rest}</span></td>
-                <td class="hidden px-3 py-2 sm:table-cell"><Sparkline values={r.spark} label={`Precio más bajo en tus tiendas, últimos 30 días`} /></td>
-                <td class="hidden px-3 py-2 text-xs sm:table-cell">
-                  {r.failing > 0 ? <span class="text-amber-700">⚠ {r.failing} con error</span> : <span class="text-stone-500">✓ {r.listings.length} tiendas</span>}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  )}
-  <p class="mt-4 text-xs text-stone-500">
-    Solo se compara contra precios de los últimos 3 días y en la misma moneda. Precios públicos de cada sitio, leídos respetando su robots.txt.
-  </p>
+        {lines.length === 0 && (
+          <div class="sheet-text">
+            <p>Todavía no hay nada anotado.</p>
+            {example.length > 0 && (
+              <form method="post" action="/preferencias">
+                <input type="hidden" name="kind" value="list" />
+                {example.map((r) => <input type="hidden" name={`qty_${r.product.id}`} value="1" />)}
+                <button class="cursor-pointer underline underline-offset-4">Probar con una lista de ejemplo</button>
+              </form>
+            )}
+          </div>
+        )}
 
-  <section class="mt-12 grid gap-8 lg:grid-cols-[1fr_22rem]">
-    <div>
-      <h2 class="text-xl font-bold tracking-tight">Cómo funciona</h2>
-      <ol class="mt-4 space-y-4">
-        {steps.map(([title, text], i) => (
-          <li class="flex gap-3">
-            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-stone-900 text-sm font-semibold text-white">{i + 1}</span>
-            <div><h3 class="font-semibold">{title}</h3><p class="text-sm text-stone-600">{text}</p></div>
-          </li>
-        ))}
-      </ol>
-      <p class="mt-6 text-sm text-stone-600">
-        Pensado para quien hace las compras y no quiere entrar a cinco sitios para saber dónde conviene. Lo mismo sirve
-        a un almacén que quiere vigilar los precios de la competencia.
+        <form method="post" action="/preferencias" data-live>
+          <input type="hidden" name="kind" value="item" />
+          {groups.map((g) => (
+            <section data-testid="store-group">
+              <h2 class="sheet-text"><span class="sheet-store">{g.title}</span></h2>
+              <ul>
+                {g.lines.map((l) => {
+                  const isDone = done.has(l.id);
+                  return (
+                    <li class="sheet-row" data-testid="list-item" data-done={isDone ? '' : undefined}>
+                      <button name="op" value={`${isDone ? 'untick' : 'tick'}:${l.id}`} data-key={`tick:${l.id}`} class="sheet-tick" aria-pressed={isDone ? 'true' : 'false'} aria-label={`Tachar ${l.name}`}><span aria-hidden="true"></span></button>
+                      <details data-item={l.id}>
+                        <summary>
+                          <span class="min-w-0 flex-1"><span class="sheet-name">{l.qty > 1 && `${l.qty} × `}{l.name}</span></span>
+                          <span class="shrink-0 tabular-nums">{l.price ?? '—'}</span>
+                        </summary>
+                        <div class="sheet-edit">
+                          <button name="op" value={`dec:${l.id}`} data-key={`dec:${l.id}`} class={pen} disabled={l.qty <= 1} aria-label={`Uno menos de ${l.name}`}>−</button>
+                          <span class="min-w-6 text-center tabular-nums" aria-label={`Cantidad: ${l.qty}`}>{l.qty}</span>
+                          <button name="op" value={`inc:${l.id}`} data-key={`inc:${l.id}`} class={pen} disabled={l.qty >= MAX_QTY} aria-label={`Uno más de ${l.name}`}>+</button>
+                          <button name="op" value={`remove:${l.id}`} class="ml-2 cursor-pointer underline underline-offset-4" aria-label={`Quitar ${l.name}`}>Quitar</button>
+                          <a href={`/producto/${l.id}`} class="ml-auto underline underline-offset-4">Ver precios</a>
+                        </div>
+                      </details>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+        </form>
+
+        {addable.length > 0 && (
+          <details data-item="add" data-testid="add">
+            <summary class="sheet-text cursor-pointer list-none [&::-webkit-details-marker]:hidden"><span class="opacity-70">+ Anotar un producto</span></summary>
+            <form method="post" action="/preferencias" data-live data-add>
+              <input type="hidden" name="kind" value="item" />
+              <div class="sheet-text" hidden data-filter-box>
+                <input type="search" data-filter placeholder="Buscar…" aria-label="Buscar un producto para anotar" autocomplete="off" class="block h-10 w-full bg-transparent placeholder:text-[color:var(--ink)]/50" />
+              </div>
+              <ul class="max-h-80 overflow-y-auto">
+                {addable.map((r) => (
+                  <li data-name={r.product.name}>
+                    <button name="op" value={`add:${r.product.id}`} class="sheet-text flex w-full cursor-pointer gap-3 text-left hover:bg-[color:var(--rule)]/30" aria-label={`Anotar ${r.product.name}`}>
+                      <span class="min-w-0 flex-1">{r.product.name}</span>
+                      <span class="shrink-0 tabular-nums opacity-70">{r.cheapest ? formatCents(r.cheapest.lastOk!.priceCents!, r.cheapest.lastOk!.currency!) : '—'}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <p class="sheet-text opacity-70" hidden data-none>No está entre los productos cargados.</p>
+            </form>
+          </details>
+        )}
+
+        {placed.size > 0 && (
+          <div class="sheet-text" data-testid="total">
+            <p class="flex justify-between gap-3 text-[1.625rem]"><span>Total</span><span class="tabular-nums underline decoration-double underline-offset-4">{money(split.totalCents)}</span></p>
+            {basket.savingsCents != null && basket.savingsCents > 0 && <p>Ahorrás {money(basket.savingsCents)} frente a comprar todo en {bestSingle!.name}.</p>}
+          </div>
+        )}
+      </div>
+    </section>
+
+    {lines.length > 0 && (
+      <form method="post" action="/preferencias" data-live class="mt-4 flex justify-end gap-2">
+        <input type="hidden" name="kind" value="item" />
+        {anyDone && <button name="op" value="sweep:0" class={small}>Sacar lo tachado</button>}
+        <button name="op" value="clear:0" class={small} data-confirm="¿Vaciar toda la lista?">Vaciar lista</button>
+      </form>
+    )}
+
+    <div class="mt-6 space-y-4">
+      <MyStores selected={myStores} back="lista" />
+      {basket.stores.length > 0 && (
+        <section class="rounded-lg border border-stone-200 bg-white p-4" data-testid="store-totals">
+          <h2 class="text-sm font-semibold text-stone-700">Si comprás todo en una sola tienda</h2>
+          <ul class="mt-2 space-y-1.5 text-sm">
+            {basket.stores.map((s) => (
+              <li class="flex items-baseline justify-between gap-2">
+                <span class="shrink-0">{s.name}{s === bestSingle && <span class="ml-1 text-xs text-emerald-700">✓ la más barata con todo</span>}</span>
+                <span class="text-right tabular-nums">
+                  {money(s.totalCents)}
+                  {s.missing.length > 0 && <span class="block text-xs text-amber-700">le {s.missing.length === 1 ? 'falta' : 'faltan'}: {s.missing.join(', ')}</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {!bestSingle && <p class="mt-2 text-xs text-stone-500">Ninguna de tus tiendas tiene todo.</p>}
+        </section>
+      )}
+      <p class="text-xs text-stone-500">
+        {lines.length > 0 && 'Tocá un producto para cambiar la cantidad, quitarlo o ver sus precios. '}
+        {last && <>Precios del {shortDay(last.day)}{last.day === today && ' (hoy)'}, sin envío ni promociones. </>}
+        {synced ? 'La lista es la misma en todos los dispositivos donde entraste como administrador.' : 'La lista queda guardada en este navegador.'}
+        {' '}<a href="/productos#como-funciona" class="underline underline-offset-2 hover:text-stone-900">Cómo funciona</a>
       </p>
     </div>
-    <figure>
-      <figcaption class="mb-2 text-sm font-semibold text-stone-700">Así llega el aviso <span class="font-normal text-stone-500">(ejemplo)</span></figcaption>
-      <div class="rounded-2xl bg-[#d9e6c3] p-3">
-        <div class="whitespace-pre-line rounded-xl rounded-tl-sm bg-white px-3 py-2 text-sm leading-relaxed shadow-sm" set:html={example} />
-      </div>
-    </figure>
-  </section>
+  </div>
 </Base>
+
+<script>
+  // Progressive enhancement: the same forms, without reloading the page. One request at a time
+  // (each one rewrites the whole list), and the server's HTML is what ends up on screen.
+  const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  let queue: Promise<void> = Promise.resolve();
+  let waiting = 0;
+
+  function prepare(root: ParentNode) {
+    root.querySelector('[data-filter-box]')?.removeAttribute('hidden');
+  }
+
+  function swap(html: string) {
+    const current = document.querySelector('[data-notebook]');
+    const next = new DOMParser().parseFromString(html, 'text/html').querySelector('[data-notebook]');
+    if (!current || !next) return location.reload();
+    const key = document.activeElement?.getAttribute('data-key');
+    for (const d of current.querySelectorAll('details[data-item][open]')) {
+      next.querySelector(`details[data-item="${d.getAttribute('data-item')}"]`)?.setAttribute('open', '');
+    }
+    prepare(next);
+    current.replaceWith(next);
+    if (key) next.querySelector<HTMLElement>(`[data-key="${key}"]`)?.focus({ preventScroll: true });
+  }
+
+  document.addEventListener('submit', (e) => {
+    const form = e.target as HTMLFormElement;
+    const button = e.submitter as HTMLButtonElement | null;
+    if (button?.dataset.confirm && !confirm(button.dataset.confirm)) return e.preventDefault();
+    if (!form.matches('[data-live]') || !button) return;
+    e.preventDefault();
+    const body = new URLSearchParams({ kind: 'item', op: button.value });
+    const row = button.closest('.sheet-row');
+    if (button.matches('.sheet-tick')) {
+      // Cross it out right away, and leave the button ready for the opposite.
+      const ticking = button.value.startsWith('tick:');
+      row?.toggleAttribute('data-done', ticking);
+      button.setAttribute('aria-pressed', String(ticking));
+      button.value = button.value.replace(/^\w+/, ticking ? 'untick' : 'tick');
+    }
+    waiting++;
+    queue = queue.then(async () => {
+      try {
+        const res = await fetch('/preferencias', { method: 'POST', body });
+        if (!res.ok) throw new Error(String(res.status));
+        const html = await res.text();
+        if (--waiting === 0) swap(html);
+      } catch {
+        waiting = 0;
+        alert('No se pudo guardar el cambio. Revisá la conexión.');
+        location.reload();
+      }
+    });
+  });
+
+  document.addEventListener('input', (e) => {
+    const input = e.target as HTMLInputElement;
+    if (!input.matches('[data-filter]')) return;
+    const words = fold(input.value).split(/\s+/).filter(Boolean);
+    const form = input.closest('form')!;
+    let shown = 0;
+    for (const li of form.querySelectorAll<HTMLElement>('li[data-name]')) {
+      const name = fold(li.dataset.name!);
+      li.hidden = !words.every((w) => name.includes(w));
+      if (!li.hidden) shown++;
+    }
+    form.querySelector<HTMLElement>('[data-none]')!.hidden = shown > 0;
+  });
+  // Enter in the search box adds the first match, not whatever button comes first in the form.
+  document.addEventListener('keydown', (e) => {
+    const input = e.target as HTMLElement;
+    if (e.key !== 'Enter' || !input.matches?.('[data-filter]')) return;
+    e.preventDefault();
+    input.closest('form')!.querySelector<HTMLButtonElement>('li[data-name]:not([hidden]) button')?.click();
+  });
+  prepare(document);
+</script>

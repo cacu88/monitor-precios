@@ -41,14 +41,15 @@ function browser(owner: boolean, initial: Record<string, string> = {}) {
     delete: (n: string) => void jar.delete(n),
   } as unknown as AstroCookies;
 }
-const save = (b: AstroCookies, kind: 'stores' | 'list', value: string) => savePref(() => db, b, kind, value, true);
+const save = (b: AstroCookies, kind: 'stores' | 'list' | 'done', value: string) => savePref(() => db, b, kind, value, true);
 
 describe('prefs', () => {
   test('owner: what one device saves, the other one sees', async () => {
     const [pc, phone] = [browser(true), browser(true)];
     await save(pc, 'stores', 'revoltijo');
     await save(pc, 'list', '1:2');
-    expect(await loadPrefs(db, phone)).toEqual({ myStores: new Set(['revoltijo']), list: new Map([[1, 2]]), synced: true });
+    await save(pc, 'done', '1');
+    expect(await loadPrefs(db, phone)).toEqual({ myStores: new Set(['revoltijo']), list: new Map([[1, 2]]), done: new Set([1]), synced: true });
   });
 
   test('visitors: only their cookies; never read or write the database', async () => {
@@ -58,14 +59,14 @@ describe('prefs', () => {
     expect((await loadPrefs(db, visitor)).list).toEqual(new Map([[7, 1]]));
     expect((await loadPrefs(db, browser(true))).list).toEqual(new Map([[1, 2]]));
     const forged = browser(false, { [SESSION_COOKIE]: `${Date.now() + 1e6}.${'0'.repeat(64)}` });
-    expect(await loadPrefs(db, forged)).toEqual({ myStores: null, list: new Map(), synced: false });
+    expect(await loadPrefs(db, forged)).toEqual({ myStores: null, list: new Map(), done: new Set(), synced: false });
   });
 
   test('first time: an empty device saves nothing, then the one with cookies is taken over (cleaned)', async () => {
     expect((await loadPrefs(db, browser(true))).list.size).toBe(0);
     expect(await db.select().from(settings)).toHaveLength(0);
     await loadPrefs(db, browser(true, { mi_lista: '3:4,x:1', mis_tiendas: 'nope,disco' }));
-    expect(await loadPrefs(db, browser(true, { mi_lista: '9:9' }))).toEqual({ myStores: new Set(['disco']), list: new Map([[3, 4]]), synced: true });
+    expect(await loadPrefs(db, browser(true, { mi_lista: '9:9' }))).toEqual({ myStores: new Set(['disco']), list: new Map([[3, 4]]), done: new Set(), synced: true });
   });
 
   test("an emptied list and 'all stores' stay that way: an old cookie doesn't bring them back", async () => {
@@ -74,6 +75,6 @@ describe('prefs', () => {
     await save(pc, 'list', '');
     await save(pc, 'stores', '');
     const old = browser(true, { mi_lista: '3:4', mis_tiendas: 'disco' });
-    expect(await loadPrefs(db, old)).toEqual({ myStores: null, list: new Map(), synced: true });
+    expect(await loadPrefs(db, old)).toEqual({ myStores: null, list: new Map(), done: new Set(), synced: true });
   });
 });

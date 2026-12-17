@@ -1,8 +1,13 @@
 ---
 import '../styles/global.css';
 
-type Props = { title: string; description?: string; admin?: boolean };
-const { title, description = 'Precios de supermercados de Uruguay revisados todos los días: dónde está más barato lo que comprás.', admin = false } = Astro.props;
+type Props = { title: string; description?: string; admin?: boolean; current?: 'lista' | 'productos' };
+const { title, description = 'Precios de supermercados de Uruguay revisados todos los días: dónde está más barato lo que comprás.', admin = false, current } = Astro.props;
+const links = [
+  { href: '/', text: 'Mi lista', on: current === 'lista' },
+  { href: '/productos', text: 'Productos', on: current === 'productos' },
+  { href: '/admin', text: 'Administrar', on: admin },
+];
 ---
 <!doctype html>
 <html lang="es">
@@ -20,8 +25,10 @@ const { title, description = 'Precios de supermercados de Uruguay revisados todo
   <body class="min-h-screen bg-stone-50 text-stone-900 antialiased">
     <header class="border-b border-stone-200 bg-white">
       <nav class="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3">
-        <a href="/" class="font-semibold tracking-tight">🛒 Monitor de precios</a>
-        <a href={admin ? '/' : '/admin'} class="text-sm text-stone-600 hover:text-stone-900">{admin ? 'Ver panel' : 'Administrar'}</a>
+        <a href="/" class="font-semibold tracking-tight" aria-label="Monitor de precios, inicio">🛒 <span class="hidden sm:inline">Monitor de precios</span></a>
+        <div class="flex gap-5 text-sm">
+          {links.map((l) => <a href={l.href} aria-current={l.on ? 'page' : undefined} class={l.on ? 'font-semibold text-stone-900' : 'text-stone-600 hover:text-stone-900'}>{l.text}</a>)}
+        </div>
       </nav>
     </header>
     <main class="mx-auto max-w-5xl px-4 py-6">

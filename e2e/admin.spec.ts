@@ -126,21 +126,21 @@ test("the owner's stores and list are the same on another device; visitors don't
   const a = await pc.newPage();
   await login(a);
   await expect(a.getByRole('heading', { name: 'Productos' })).toBeVisible();
-  await a.goto('/lista');
-  await a.getByLabel('Cantidad de Yerba Canarias 1 kg').fill('3');
-  await a.getByRole('button', { name: 'Calcular' }).click();
-  await expect(a.getByTestId('split')).toContainText('3 × Yerba Canarias 1 kg');
+  await a.goto('/');
+  await a.getByText('+ Anotar un producto').click();
+  await a.getByRole('button', { name: 'Anotar Yerba Canarias 1 kg' }).click();
+  await expect(a.getByTestId('list-item')).toContainText('Yerba Canarias 1 kg');
 
   const b = await phone.newPage();
   await login(b);
   await expect(b.getByRole('heading', { name: 'Productos' })).toBeVisible();
-  await b.goto('/lista');
-  await expect(b.getByTestId('split')).toContainText('3 × Yerba Canarias 1 kg');
+  await b.goto('/');
+  await expect(b.getByTestId('list-item')).toContainText('Yerba Canarias 1 kg');
   await expect(b.getByText('es la misma en todos los dispositivos')).toBeVisible();
 
   const c = await visitor.newPage();
-  await c.goto('/lista');
-  await expect(c.getByTestId('basket')).toContainText('Todavía no pusiste nada');
+  await c.goto('/');
+  await expect(c.getByTestId('notebook')).toContainText('Todavía no hay nada anotado');
   await expect(c.getByText('guardada en este navegador')).toBeVisible();
   await Promise.all([pc.close(), phone.close(), visitor.close()]);
 });

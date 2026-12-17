@@ -1,0 +1,114 @@
+---
+import Base from '../layouts/Base.astro';
+import Sparkline from '../components/Sparkline.astro';
+import { getDb } from '../db';
+import { shortDay, todayInMontevideo } from '../lib/dates';
+import { verdictText } from '../lib/dashboard';
+import { formatCents, formatUnitPrice } from '../lib/money';
+import { bestOfKind, bestValue, kindOf } from '../lib/sizes';
+import { lastCheckDay, loadDashboard } from '../lib/queries';
+import { buildMessages } from '../lib/alert-run';
+import { sampleAlerts } from '../lib/alert-sample';
+import MyStores from '../components/MyStores.astro';
+import { loadPrefs } from '../lib/prefs';
+
+const db = getDb();
+const today = todayInMontevideo();
+Astro.response.headers.set('Cache-Control', 'private, no-store'); // depends on the visitor's cookies
+const { myStores } = await loadPrefs(db, Astro.cookies);
+const [rows, last] = await Promise.all([loadDashboard(db, today, myStores), lastCheckDay(db)]);
+const valueItems = rows.map((r) => ({ id: r.product.id, name: r.product.name, kind: r.product.kind, unit: r.unit, currency: r.product.currency }));
+const best = bestValue(valueItems);
+const bestKind = bestOfKind(valueItems); // product id → how many of its type were compared
+const stores = new Set(rows.flatMap((r) => r.listings.map((l) => l.storeName)));
+const tone = { good: 'text-emerald-700', bad: 'text-red-700', neutral: 'text-stone-500' };
+// The example alert is built by the same code that sends the real ones (names are HTML-escaped there).
+const example = buildMessages(today, sampleAlerts(today))[0].text;
+const steps = [
+  ['Cargás los productos que comprás', 'Lo buscás una vez y se encuentra en cada supermercado, con el precio a la vista antes de guardarlo. Si querés, le ponés un precio objetivo.'],
+  ['Cada mañana se revisan las tiendas', 'Un proceso automático lee el precio y el stock públicos de cada producto. Respeta el robots.txt de cada sitio y espera entre pedidos.'],
+  ['Elegís dónde comprar', 'Marcás tus tiendas y armás tu lista: ves cuánto sale todo en cada una y cuánto ahorrás comprando cada cosa donde está más barata.'],
+  ['Te avisa por Telegram', 'Cuando un producto llega a tu precio objetivo, cuando baja 10 % o más, cuando cambia el stock o cuando una tienda deja de responder.'],
+];
+---
+<Base title="Productos · Monitor de precios" current="productos">
+  <section class="mb-6">
+    <h1 class="text-2xl font-bold tracking-tight">¿Dónde está más barato hoy?</h1>
+    <p class="mt-1 max-w-2xl text-stone-600">
+      {rows.length} productos de supermercado en {stores.size} tiendas ({[...stores].join(', ')}), revisados una vez por día.
+    </p>
+    <p class="mt-2 text-sm text-stone-500">
+      {last ? <>Precios del {shortDay(last.day)}{last.day === today && ' (hoy)'}: {last.ok} leídos{last.failed > 0 && `, ${last.failed} con error`}</> : 'Todavía no hubo ninguna revisión.'}
+    </p>
+    <div class="mt-3 max-w-2xl"><MyStores selected={myStores} back="productos" /></div>
+  </section>
+
+  {rows.length === 0 ? (
+    <p class="rounded-lg border border-dashed border-stone-300 p-8 text-center text-stone-500">No hay productos cargados.</p>
+  ) : (
+    <div class="overflow-x-auto rounded-lg border border-stone-200 bg-white">
+      <table class="w-full text-sm">
+        <thead class="bg-stone-100 text-left text-xs uppercase tracking-wide text-stone-500">
+          <tr>
+            <th class="px-3 py-2">Producto</th>
+            <th class="px-3 py-2 text-right">Más barato</th>
+            <th class="px-3 py-2">Ahorro u objetivo</th>
+            <th class="hidden px-3 py-2 sm:table-cell">Más barato, 30 días</th>
+            <th class="hidden px-3 py-2 sm:table-cell">Revisión</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-stone-100">
+          {rows.map((r) => {
+            const v = verdictText(r);
+            const c = r.cheapest?.lastOk;
+            return (
+              <tr class="hover:bg-stone-50" data-testid="product-row">
+                <td class="px-3 py-2"><a href={`/producto/${r.product.id}`} class="font-medium text-stone-900 underline-offset-2 hover:underline">{r.product.name}</a>
+                  {bestKind.has(r.product.id) ? (
+                    <span class="block text-xs text-emerald-700" data-testid="best-of-kind">✓ el más barato por {r.unit!.per} de {kindOf(r.product).toLowerCase()} ({bestKind.get(r.product.id)})</span>
+                  ) : best.has(r.product.id) && <span class="block text-xs text-emerald-700" data-testid="best-value">✓ conviene esta presentación (por {r.unit!.per})</span>}
+                  {r.failing > 0 && <span class="block text-xs text-amber-700 sm:hidden">⚠ {r.failing} con error</span>}
+                </td>
+                <td class="px-3 py-2 text-right tabular-nums">
+                  {c ? <>{formatCents(c.priceCents!, c.currency!)}<span class="block text-xs text-stone-500">{r.cheapest!.storeName}{r.tiedWithCheapest > 0 && ` y ${r.tiedWithCheapest} más`}</span>{r.unit && <span class="block text-xs text-stone-500" data-testid="unit-price">{formatUnitPrice(r.unit, r.product.currency)}</span>}</> : '—'}
+                </td>
+                <td class={`px-3 py-2 ${tone[v.tone]}`}><span aria-hidden="true">{v.icon}</span> <span class="whitespace-nowrap">{v.short}</span><span class="hidden sm:inline">{v.rest}</span></td>
+                <td class="hidden px-3 py-2 sm:table-cell"><Sparkline values={r.spark} label={`Precio más bajo en tus tiendas, últimos 30 días`} /></td>
+                <td class="hidden px-3 py-2 text-xs sm:table-cell">
+                  {r.failing > 0 ? <span class="text-amber-700">⚠ {r.failing} con error</span> : <span class="text-stone-500">✓ {r.listings.length} tiendas</span>}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  )}
+  <p class="mt-4 text-xs text-stone-500">
+    Solo se compara contra precios de los últimos 3 días y en la misma moneda. Precios públicos de cada sitio, leídos respetando su robots.txt.
+  </p>
+
+  <section class="mt-12 grid gap-8 lg:grid-cols-[1fr_22rem]">
+    <div>
+      <h2 id="como-funciona" class="text-xl font-bold tracking-tight">Cómo funciona</h2>
+      <ol class="mt-4 space-y-4">
+        {steps.map(([title, text], i) => (
+          <li class="flex gap-3">
+            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-stone-900 text-sm font-semibold text-white">{i + 1}</span>
+            <div><h3 class="font-semibold">{title}</h3><p class="text-sm text-stone-600">{text}</p></div>
+          </li>
+        ))}
+      </ol>
+      <p class="mt-6 text-sm text-stone-600">
+        Pensado para quien hace las compras y no quiere entrar a cinco sitios para saber dónde conviene. Lo mismo sirve
+        a un almacén que quiere vigilar los precios de la competencia.
+      </p>
+    </div>
+    <figure>
+      <figcaption class="mb-2 text-sm font-semibold text-stone-700">Así llega el aviso <span class="font-normal text-stone-500">(ejemplo)</span></figcaption>
+      <div class="rounded-2xl bg-[#d9e6c3] p-3">
+        <div class="whitespace-pre-line rounded-xl rounded-tl-sm bg-white px-3 py-2 text-sm leading-relaxed shadow-sm" set:html={example} />
+      </div>
+    </figure>
+  </section>
+</Base>

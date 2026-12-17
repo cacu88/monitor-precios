@@ -7,6 +7,7 @@ import { isStoreId, STORES, type StoreId } from './stores';
 
 export const STORES_COOKIE = 'mis_tiendas';
 export const LIST_COOKIE = 'mi_lista';
+export const DONE_COOKIE = 'mis_tachados';
 export const MAX_QTY = 99;
 const MAX_ITEMS = 200;
 const YEAR = 60 * 60 * 24 * 365;
@@ -43,6 +44,36 @@ export function serializeList(list: Map<number, number>): string {
     .join(',');
 }
 
+/** "12,10" → product ids crossed out in the list. */
+export function parseDone(raw: string | undefined): Set<number> {
+  return new Set((raw ?? '').slice(0, 4096).split(',', MAX_ITEMS).filter((s) => /^[1-9]\d{0,8}$/.test(s)).map(Number));
+}
+
+export type ListState = { list: Map<number, number>; done: Set<number> };
+
+/** One tap on the list, "tick:12". Returns the new state, or null for anything unknown. */
+export function applyItemOp(state: ListState, raw: string): ListState | null {
+  const m = /^(add|inc|dec|remove|tick|untick|sweep|clear):(\d{1,9})$/.exec(raw);
+  if (!m) return null;
+  const [op, id] = [m[1], Number(m[2])];
+  const list = new Map(state.list);
+  const done = new Set(state.done);
+  const qty = list.get(id);
+  if (op === 'clear') list.clear();
+  else if (op === 'sweep') for (const d of done) list.delete(d);
+  else if (op === 'add') {
+    if (id > 0 && qty === undefined && list.size < MAX_ITEMS) list.set(id, 1);
+  } else if (qty !== undefined) {
+    if (op === 'inc') list.set(id, Math.min(qty + 1, MAX_QTY));
+    if (op === 'dec') list.set(id, Math.max(qty - 1, 1));
+    if (op === 'remove') list.delete(id);
+    if (op === 'tick') done.add(id);
+    if (op === 'untick') done.delete(id);
+  }
+  for (const d of done) if (!list.has(d)) done.delete(d);
+  return { list, done };
+}
+
 export function writeCookie(cookies: AstroCookies, name: string, value: string, secure: boolean) {
   if (!value) return cookies.delete(name, { path: '/' });
   cookies.set(name, value, { path: '/', maxAge: YEAR, httpOnly: true, sameSite: 'lax', secure });
@@ -54,7 +85,7 @@ export type Basket = {
   items: BasketItem[];
   stores: StoreTotal[]; // one per store of mine that has at least one item, cheapest complete first
   bestSingle: StoreTotal | null; // cheapest store that has everything
-  split: { totalCents: number; byStore: { store: StoreId; name: string; items: { name: string; qty: number; cents: number }[] }[]; missing: string[] };
+  split: { totalCents: number; byStore: { store: StoreId; name: string; items: { id: number; name: string; qty: number; cents: number }[] }[]; missing: string[] };
   savingsCents: number | null; // bestSingle − split (buying each thing where it's cheapest)
   otherCurrency: string[]; // products priced in another currency: left out of the totals
 };
@@ -102,7 +133,7 @@ export function computeBasket(summaries: ProductSummary[], list: Map<number, num
     }
     const store = c.listing.store;
     const group = byStore.get(store) ?? { store, name: STORES[store].name, items: [] };
-    group.items.push({ name: summary.product.name, qty, cents: price(c) * qty });
+    group.items.push({ id: summary.product.id, name: summary.product.name, qty, cents: price(c) * qty });
     byStore.set(store, group);
     totalCents += price(c) * qty;
   }

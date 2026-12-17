@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { summarizeProduct, type CheckRow, type ListingRow, type ProductRow } from '../src/lib/dashboard';
-import { computeBasket, parseList, parseMyStores, serializeList, serializeMyStores } from '../src/lib/shopper';
+import { applyItemOp, computeBasket, MAX_QTY, parseDone, parseList, parseMyStores, serializeList, serializeMyStores } from '../src/lib/shopper';
 
 const today = '2026-12-17';
 const P = (id: number, name: string, currency: 'UYU' | 'USD' = 'UYU'): ProductRow => ({ id, name, ean: null, myPriceCents: null, currency });
@@ -22,6 +22,32 @@ price(2, 'revoltijo', 21000);
 price(2, 'eldorado', 19500);
 price(3, 'eldorado', 40000);
 const summaries = (mine: Set<string> | null) => [arroz, yerba, cafe].map((p) => summarizeProduct(p, listings, checks, today, mine));
+
+describe('list actions', () => {
+  const run = (...ops: string[]) => {
+    let s = { list: new Map([[1, 2]]), done: new Set<number>() };
+    for (const op of ops) s = applyItemOp(s, op)!;
+    return { list: serializeList(s.list), done: [...s.done] };
+  };
+  test('add, quantities within limits, remove', () => {
+    expect(run('add:5', 'add:5', 'inc:1').list).toBe('1:3,5:1'); // adding twice (double tap) keeps 1
+    expect(run('dec:1', 'dec:1', 'dec:1').list).toBe('1:1'); // never disappears by subtracting
+    expect(run(...Array(120).fill('inc:1')).list).toBe(`1:${MAX_QTY}`);
+    expect(run('remove:1').list).toBe('');
+    expect(run('inc:9', 'tick:9', 'add:0')).toEqual({ list: '1:2', done: [] }); // not in the list
+  });
+  test('cross out is repeatable; removing, sweeping and clearing forget it', () => {
+    expect(run('tick:1', 'tick:1').done).toEqual([1]);
+    expect(run('tick:1', 'untick:1').done).toEqual([]);
+    expect(run('tick:1', 'remove:1', 'add:1')).toEqual({ list: '1:1', done: [] });
+    expect(run('add:5', 'tick:1', 'sweep:0')).toEqual({ list: '5:1', done: [] });
+    expect(run('add:5', 'tick:1', 'clear:0')).toEqual({ list: '', done: [] });
+  });
+  test('unknown actions are refused; malformed crossed-out ids dropped', () => {
+    for (const op of ['', 'null', 'tick', 'tick:x', 'drop:1', 'tick:1 ', 'tick:-1']) expect(applyItemOp({ list: new Map(), done: new Set() }, op)).toBeNull();
+    expect([...parseDone('1,x,02,0,7,7')]).toEqual([1, 7]);
+  });
+});
 
 describe('cookies', () => {
   test('my stores: unknown dropped, all or none = no filter', () => {

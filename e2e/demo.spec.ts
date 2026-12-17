@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 // 4 rows: the 3 seeded + the one admin.spec creates with the one-step page (checked right away).
 test('the public dashboard loads and a product shows its chart', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/productos');
   await expect(page.getByRole('heading', { name: '¿Dónde está más barato hoy?' })).toBeVisible();
   const rows = page.getByTestId('product-row');
   await expect(rows).toHaveCount(4);
@@ -21,35 +21,72 @@ test('the public dashboard loads and a product shows its chart', async ({ page }
   await expect(page.getByTestId('store-row').filter({ hasText: 'El Dorado' })).toContainText('más barato');
 });
 
-test('my stores and my shopping list (per visitor, in cookies)', async ({ page }) => {
-  await page.goto('/');
+test('my stores (per visitor, in cookies)', async ({ page }) => {
+  await page.goto('/productos');
   // Only Disco: the yerba's cheapest becomes Disco's price.
-  await page.getByTestId('my-stores').locator('summary').click();
-  for (const s of ['Devoto', 'Geant', 'El Dorado', 'El Revoltijo']) await page.getByTestId('my-stores').getByLabel(s).uncheck();
-  await page.getByTestId('my-stores').getByRole('button', { name: 'Guardar' }).click();
-  await expect(page.getByTestId('my-stores')).toContainText('Mis tiendas: Disco');
-  const yerba = page.getByTestId('product-row').filter({ hasText: 'Yerba Canarias' });
-  await expect(yerba).not.toContainText('El Dorado');
+  const box = page.getByTestId('my-stores');
+  await box.locator('summary').click();
+  for (const s of ['Devoto', 'Geant', 'El Dorado', 'El Revoltijo']) await box.getByLabel(s).uncheck();
+  await box.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page).toHaveURL(/\/productos$/);
+  await expect(box).toContainText('Mis tiendas: Disco');
+  await expect(page.getByTestId('product-row').filter({ hasText: 'Yerba Canarias' })).not.toContainText('El Dorado');
+});
 
-  // Back to all stores, then a list.
-  await page.getByTestId('my-stores').locator('summary').click();
-  for (const s of ['Devoto', 'Geant', 'El Dorado', 'El Revoltijo']) await page.getByTestId('my-stores').getByLabel(s).check();
-  await page.getByTestId('my-stores').getByRole('button', { name: 'Guardar' }).click();
-  await expect(page.getByTestId('my-stores')).toContainText('Mis tiendas: todas');
+test('the notebook: add, quantity, cross out, remove; it survives a reload', async ({ page }) => {
+  await page.goto('/lista'); // the old address
+  await expect(page).toHaveURL(/\/$/);
+  const sheet = page.getByTestId('notebook');
+  await expect(sheet).toContainText('Todavía no hay nada anotado');
 
-  await page.getByRole('link', { name: /Mi lista/ }).click();
-  await expect(page.getByTestId('basket')).toContainText('Todavía no pusiste nada');
-  await page.getByLabel('Cantidad de Yerba Canarias 1 kg').fill('2');
-  await page.getByRole('button', { name: 'Calcular' }).click();
-  await expect(page.getByTestId('split')).toContainText('$ 390'); // 2 × $ 195 at El Dorado
-  await expect(page.getByTestId('split')).toContainText('2 × Yerba Canarias 1 kg');
-  await expect(page.getByTestId('store-totals')).toContainText('El Dorado');
-  await expect(page.getByRole('link', { name: 'Mi lista (1)' })).toHaveCount(0); // only on the dashboard
+  await sheet.getByText('+ Anotar un producto').click();
+  const search = sheet.getByLabel('Buscar un producto para anotar');
+  await search.fill('zzz');
+  await expect(sheet.getByText('No está entre los productos cargados.')).toBeVisible();
+  await search.fill('canarias');
+  await search.press('Enter');
+  const yerba = sheet.getByTestId('list-item').filter({ hasText: 'Yerba Canarias' });
+  await expect(yerba).toContainText('$ 195');
+  await expect(sheet.getByTestId('store-group').filter({ hasText: 'El Dorado' })).toContainText('Yerba');
+
+  await yerba.locator('summary').click();
+  const more = yerba.getByRole('button', { name: /Uno más/ });
+  await more.click();
+  await more.click(); // quick taps: none is lost
+  await expect(yerba).toContainText('3 × Yerba Canarias 1 kg');
+  await expect(page.getByTestId('total')).toContainText('$ 585');
+  await expect(more).toBeVisible(); // the row stays open
+  await expect(more).toBeFocused();
+
+  const tick = yerba.getByRole('button', { name: /Tachar/ });
+  await Promise.all([page.waitForResponse((r) => r.url().endsWith('/preferencias')), tick.click()]);
+  await expect(tick).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Sacar lo tachado' })).toBeVisible();
+  await page.reload();
+  await expect(tick).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Sacar lo tachado' }).click();
+  await expect(sheet).toContainText('Todavía no hay nada anotado');
+});
+
+test('the notebook: example list, empty it with confirmation; works without JavaScript', async ({ page, browser, baseURL }) => {
   await page.goto('/');
-  await expect(page.getByRole('link', { name: '🛒 Mi lista (1)' })).toBeVisible();
-  await page.goto('/lista');
-  await page.getByRole('button', { name: 'Vaciar' }).click();
-  await expect(page.getByTestId('basket')).toContainText('Todavía no pusiste nada');
+  await page.getByRole('button', { name: 'Probar con una lista de ejemplo' }).click();
+  await expect(page.getByTestId('list-item').first()).toBeVisible();
+  page.once('dialog', (d) => d.dismiss());
+  await page.getByRole('button', { name: 'Vaciar lista' }).click();
+  await expect(page.getByTestId('list-item').first()).toBeVisible();
+  page.once('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'Vaciar lista' }).click();
+  await expect(page.getByTestId('notebook')).toContainText('Todavía no hay nada anotado');
+
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+  const plain = await context.newPage();
+  await plain.goto('/');
+  await plain.getByText('+ Anotar un producto').click();
+  await plain.getByRole('button', { name: 'Anotar Yerba Canarias 1 kg' }).click();
+  await plain.getByRole('button', { name: 'Tachar Yerba Canarias 1 kg' }).click();
+  await expect(plain.getByTestId('list-item')).toHaveAttribute('data-done', '');
+  await context.close();
 });
 
 test('/preferencias: odd input never errors or redirects away; pages that read cookies are not cacheable', async ({ request, baseURL }) => {
@@ -61,7 +98,9 @@ test('/preferencias: odd input never errors or redirects away; pages that read c
   expect(external.headers().location).toBe('/');
   const json = await request.post('/preferencias', { data: { kind: 'stores' }, headers: origin, maxRedirects: 0 });
   expect([400, 403, 415]).toContain(json.status());
-  for (const path of ['/', '/lista']) expect((await request.get(path)).headers()['cache-control']).toBe('private, no-store');
+  const op = await request.post('/preferencias', { form: { kind: 'item', op: 'drop:1' }, headers: origin, maxRedirects: 0 });
+  expect(op.status()).toBe(400);
+  for (const path of ['/', '/productos']) expect((await request.get(path)).headers()['cache-control']).toBe('private, no-store');
 });
 
 test('admin pages are closed without a session', async ({ page }) => {

@@ -22,6 +22,9 @@ El Dorado and El Revoltijo (Salto). "My price" is a made-up shop price. Admin is
   **outbox**: an alert is marked sent only after Telegram confirms the message that carried it,
   so a crash or a Telegram outage delays alerts instead of losing or duplicating them.
   The owner picks in the admin which stores raise alerts; prices are still tracked in all of them.
+- **The home page is the shopping list**, drawn as a notebook page (CSS only): items grouped by the
+  store where each is cheapest today, crossed out as they go in the cart, total at the bottom. Plain
+  forms that work without JavaScript; a small script only saves the reload. The price table is in `/productos`.
 - **For shoppers**: "where is it cheapest today?" Each visitor picks **my stores** (where they can
   actually buy) and builds a **shopping list** with quantities; both live in cookies, no accounts (the
   logged-in owner's are in the database, the same on every device).
