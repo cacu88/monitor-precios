@@ -38,6 +38,9 @@ export function parseOwnPrice(raw: string): number | null {
 export function parseRefInput(store: StoreId, raw: string, productEan: string | null = null): string {
   const s = STORES[store];
   let ref = raw.trim();
+  if (!ref && s.adapter !== 'vtex') {
+    throw new InputError('Falta el producto: buscalo por nombre y tocá "Usar" en el resultado, o pegá el link.');
+  }
   if (s.adapter === 'jsonld') {
     if (/^https?:\/\//i.test(ref)) {
       let u: URL;

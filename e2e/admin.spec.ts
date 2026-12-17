@@ -43,6 +43,10 @@ test('find a Disco product by name; the preview fills the missing barcode', asyn
   await login(page);
   await page.getByRole('link', { name: /Arroz Blue Patna 5 kg/ }).click();
   await page.getByRole('combobox').selectOption('disco');
+  await expect(page.getByRole('combobox').locator('option:checked')).toHaveText('Disco'); // not the hint text
+  await page.getByRole('button', { name: 'Agregar' }).click(); // nothing picked yet
+  await expect(page.getByRole('alert')).toContainText('tocá "Usar"');
+  await page.getByRole('combobox').selectOption('disco');
   await page.getByPlaceholder('Buscar por nombre').fill('arroz patna 5kg');
   await page.getByRole('button', { name: 'Buscar' }).click();
   const hit = page.locator('[data-results] li').filter({ hasText: 'Arroz parboiled blue patna 5 kg' });

@@ -175,7 +175,8 @@ const hints: Record<string, string> = {
     };
     const sync = () => {
       const opt = store.selectedOptions[0];
-      $<HTMLSpanElement>('[data-hint]').textContent = opt?.dataset.hint ?? '';
+      // span, not the <option data-hint>: writing there replaced the store name with the hint
+      $<HTMLSpanElement>('span[data-hint]').textContent = opt?.dataset.hint ?? '';
       preview.replaceChildren();
       results.replaceChildren();
       pageUrl.value = '';
