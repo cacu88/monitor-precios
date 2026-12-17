@@ -25,6 +25,9 @@ El Dorado and El Revoltijo (Salto). "My price" is a made-up shop price. Admin is
   check a **live preview** of the price before saving (pasting the store link or the barcode also
   works). If the product had no barcode, the one the store publishes is filled in. Pause or remove
   stores; edit or delete products.
+- **Check now** buttons in the admin (all products, or one): the same polite daily run, from the
+  server, only for listings without today's price; a lock stops double runs, and alerts found this
+  way are queued for the next scheduled run.
 - **Name search everywhere**: El Revoltijo and El Dorado through their public search APIs (El
   Dorado's returns barcodes). Disco, Devoto and Geant have no server-side search, so a weekly job
   copies their **public sitemaps** (~75k product URLs; the URL slug is the product name, and the

@@ -9,6 +9,7 @@ import { createDb, type Db } from '../src/db';
 import { listings, priceChecks, products, scrapeRuns } from '../src/db/schema';
 import { PoliteClient, type FetchLike } from '../src/lib/polite-client';
 import { runScrape, saveCheck } from '../src/lib/scrape';
+import { checkNow, checkNowMessage } from '../src/lib/admin';
 
 const fixture = (name: string) => Bun.file(new URL(`../fixtures/${name}`, import.meta.url)).text();
 
@@ -55,6 +56,22 @@ const at = (iso: string) => () => new Date(iso);
 const rows = () => db.select().from(priceChecks).orderBy(asc(priceChecks.listingId));
 
 describe('runScrape', () => {
+  test('"check now": one product only, lock against double clicks, alerts queued', async () => {
+    const [other] = await db.insert(products).values({ name: 'Otro', ean: '7730241003654' }).returning();
+    await db.insert(listings).values({ productId: other.id, store: 'geant', ref: 'otro/9' });
+    const s = await checkNow(db, client().client, other.id, at('2026-12-17T15:00:00Z'));
+    expect(s).toMatchObject({ ok: 1, active: 1 });
+    // A run still open from 1 minute ago blocks a new one; an old open one (crashed) doesn't.
+    await db.insert(scrapeRuns).values({ checkedOn: '2026-12-17', startedAt: '2026-12-17T15:00:00.000Z', trigger: 'admin' });
+    await expect(checkNow(db, client().client, null, at('2026-12-17T15:01:00Z'))).rejects.toThrow(/en curso/);
+    expect((await checkNow(db, client().client, null, at('2026-12-17T15:10:00Z'))).ok).toBe(3);
+  });
+  test('checkNowMessage reads only numbers', () => {
+    expect(checkNowMessage('3-1-31')).toBe('Revisados: 3 con precio, 1 con error (31 ya tenían precio de hoy).');
+    expect(checkNowMessage('0-0-35')).toBe('Nada para revisar: 35 ya tenían precio de hoy.');
+    expect(checkNowMessage('<script>')).toBeNull();
+    expect(checkNowMessage(null)).toBeNull();
+  });
   test('skipped stores are never contacted nor counted', async () => {
     const c = client();
     const s = await runScrape({ db, client: c.client, now: at('2026-12-17T09:00:00Z'), skipStores: ['eldorado'] });

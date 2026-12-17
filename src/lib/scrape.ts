@@ -1,4 +1,4 @@
-import { and, eq, notInArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, notInArray, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../db';
 import { listings, priceChecks, scrapeRuns } from '../db/schema';
 import { todayInMontevideo } from './dates';
@@ -47,6 +47,13 @@ export async function saveCheck(db: Db, listingId: number, checkedOn: string, ch
     });
 }
 
+function listingFilter(opts: { skipStores?: StoreId[]; productIds?: number[] }): SQL[] {
+  const where: SQL[] = [eq(listings.active, true)];
+  if (opts.skipStores?.length) where.push(notInArray(listings.store, opts.skipStores));
+  if (opts.productIds) where.push(inArray(listings.productId, opts.productIds.length ? opts.productIds : [-1]));
+  return where;
+}
+
 /**
  * Checks every active listing that has no ok check today (a re-run only retries failures,
  * so stores aren't asked twice for the same price). Stores run in parallel (different hosts);
@@ -62,6 +69,8 @@ export async function runScrape(opts: {
   log?: (line: string) => void;
   /** Stores this runner must not contact (e.g. a store that refuses datacenter IPs). */
   skipStores?: StoreId[];
+  /** Only these products (the admin's "check this product now"). */
+  productIds?: number[];
 }): Promise<ScrapeSummary> {
   const { db, client } = opts;
   const now = opts.now ?? (() => new Date());
@@ -83,7 +92,7 @@ export async function runScrape(opts: {
       .select({ id: listings.id, store: listings.store, ref: listings.ref, pageUrl: listings.pageUrl, okToday: sql<number>`${priceChecks.id} is not null` })
       .from(listings)
       .leftJoin(priceChecks, and(eq(priceChecks.listingId, listings.id), eq(priceChecks.checkedOn, checkedOn), eq(priceChecks.ok, true)))
-      .where(opts.skipStores?.length ? and(eq(listings.active, true), notInArray(listings.store, opts.skipStores)) : eq(listings.active, true))
+      .where(and(...listingFilter(opts)))
       .orderBy(listings.store, listings.id);
     summary.active = active.length;
 

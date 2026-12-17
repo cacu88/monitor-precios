@@ -1,7 +1,9 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, gt, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '../db';
-import { listings, products } from '../db/schema';
+import { listings, products, scrapeRuns } from '../db/schema';
+import { runScrape, type ScrapeSummary } from './scrape';
+import { computeAlerts, queueAlerts } from './alert-run';
 import { normalizeGtin } from './gtin';
 import { minorUnitsToCents, parseUyPrice } from './money';
 import type { PoliteClient } from './polite-client';
@@ -247,4 +249,35 @@ export async function searchStore(client: PoliteClient, db: Db, store: StoreId, 
     const currency = p.data.prices.currency_code === 'USD' ? 'USD' : 'UYU';
     return [{ ref: String(p.data.id), name: p.data.name.slice(0, 120), priceCents, currency, inStock: p.data.is_in_stock ?? null }];
   });
+}
+
+// --- "Check now" button: the daily run, from the server, right away ---
+
+export const CHECK_NOW_LOCK_MS = 3 * 60_000;
+
+/**
+ * Same as the daily job (only listings without an ok price today, polite client) for one product
+ * or all of them. Alerts are queued in the outbox; the next scheduled run sends them to Telegram.
+ * Refuses while another run started in the last 3 minutes is still open (double clicks).
+ */
+export async function checkNow(db: Db, client: PoliteClient, productId: number | null, now = () => new Date()): Promise<ScrapeSummary> {
+  const since = new Date(now().getTime() - CHECK_NOW_LOCK_MS).toISOString();
+  const [running] = await db
+    .select({ id: scrapeRuns.id })
+    .from(scrapeRuns)
+    .where(and(isNull(scrapeRuns.finishedAt), gt(scrapeRuns.startedAt, since)))
+    .limit(1);
+  if (running) throw new InputError('Ya hay una revisión en curso: esperá un minuto.');
+  const s = await runScrape({ db, client, now, trigger: 'admin', productIds: productId ? [productId] : undefined });
+  await queueAlerts(db, s.checkedOn, await computeAlerts(db, s.checkedOn));
+  return s;
+}
+
+/** "?revisado=3-1-31" → message for the admin page (only numbers are read back). */
+export function checkNowMessage(param: string | null): string | null {
+  const m = /^(\d{1,4})-(\d{1,4})-(\d{1,4})$/.exec(param ?? '');
+  if (!m) return null;
+  const [ok, failed, skipped] = m.slice(1).map(Number);
+  if (ok + failed === 0) return `Nada para revisar: ${skipped} ya tenían precio de hoy.`;
+  return `Revisados: ${ok} con precio${failed ? `, ${failed} con error` : ''}${skipped ? ` (${skipped} ya tenían precio de hoy)` : ''}.`;
 }

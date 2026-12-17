@@ -56,3 +56,11 @@ test('find a Disco product by name; the preview fills the missing barcode', asyn
   await expect(page.getByTestId('listing').filter({ hasText: 'Disco' })).toContainText('arroz-parboiled-blue-patna-5-kg/379159');
   await expect(page.getByLabel('Código de barras')).toHaveValue('7730114000575');
 });
+
+test('"check this product now" skips what already has today\'s price', async ({ page }) => {
+  // Uses the yerba (both stores ok today) so the dashboard test keeps the arroz error it expects.
+  await login(page);
+  await page.getByRole('link', { name: /Yerba Canarias 1 kg/ }).click();
+  await page.getByRole('button', { name: 'Revisar este producto ahora' }).click();
+  await expect(page.getByRole('status')).toHaveText('Nada para revisar: 2 ya tenían precio de hoy.');
+});

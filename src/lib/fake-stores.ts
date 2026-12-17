@@ -22,3 +22,8 @@ export function fakeStoreOptions(): ClientOptions {
   };
   return { fetch, guard: { resolve: async () => ['93.184.216.34'] }, minDelayMs: 0 };
 }
+
+/** Client for store requests made by the web server (admin "check now"): fake stores in e2e. */
+export function serverStoreOptions(): ClientOptions {
+  return fakeStoresEnabled() ? fakeStoreOptions() : {};
+}

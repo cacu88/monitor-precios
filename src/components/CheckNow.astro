@@ -1,0 +1,22 @@
+---
+// "Check now" button (admin). Plain form POST; the small script only shows that it's working.
+type Props = { label: string; message: string | null; error: string | null };
+const { label, message, error } = Astro.props;
+---
+<div class="flex flex-wrap items-center gap-3">
+  <form method="post" data-check-now>
+    <input type="hidden" name="action" value="check-now" />
+    <button class="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-stone-50 disabled:opacity-60">{label}</button>
+  </form>
+  {message && <p class="text-sm text-emerald-800" role="status">{message}</p>}
+  {error && <p class="text-sm text-red-700" role="alert">{error}</p>}
+</div>
+<script>
+  document.querySelectorAll<HTMLFormElement>('form[data-check-now]').forEach((f) =>
+    f.addEventListener('submit', () => {
+      const b = f.querySelector('button')!;
+      b.disabled = true;
+      b.textContent = 'Revisando… (hasta un minuto)';
+    }),
+  );
+</script>
