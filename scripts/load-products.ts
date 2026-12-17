@@ -15,7 +15,7 @@ import { MAX_QTY, serializeList } from '../src/lib/shopper';
 import { isStoreId, type StoreId } from '../src/lib/stores';
 
 const File = z.array(
-  z.object({ name: z.string().min(2).max(120), qty: z.number().int().min(1).max(MAX_QTY).default(1), ean: z.string().nullable(), stores: z.record(z.string(), z.string()) }),
+  z.object({ name: z.string().min(2).max(120), qty: z.number().int().min(1).max(MAX_QTY).default(1), ean: z.string().nullable(), kind: z.string().trim().min(1).max(40).optional(), stores: z.record(z.string(), z.string()) }),
 );
 
 const url = process.env.DATABASE_URL;
@@ -59,7 +59,7 @@ try {
   await db.transaction(async (tx) => {
     const list = new Map<number, number>();
     for (const p of items) {
-      const [{ id }] = await tx.insert(products).values({ name: p.name, ean: p.ean }).returning({ id: products.id });
+      const [{ id }] = await tx.insert(products).values({ name: p.name, ean: p.ean, kind: p.kind ?? null }).returning({ id: products.id });
       await tx.insert(listings).values(p.refs.map((r) => ({ ...r, productId: id })));
       list.set(id, p.qty);
     }

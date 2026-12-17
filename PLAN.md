@@ -229,3 +229,6 @@ z-index: a crossed-out row is translucent (stacking context) and covered it.
 - Productos: search box (name/brand/size/type) and category chips, sticky on phones; one markup that is a table from md up and cards with store chips on phones (`.cmp` in global.css); lowest price as a green pill; badges as pills; unit prices from $ 100 in whole pesos.
 - Product page: "Más barato hoy" summary, stores as a list sorted by price (unknown stock no longer shown), chart below.
 - My stores: chips with checkboxes; list: shorter "Comprá en …" line, cards in the same style.
+
+## 2026-12-17 — Optional type in load-products
+- The JSON file may give `kind` per product (the type it is compared by); left out, the type is guessed from the name as before.
