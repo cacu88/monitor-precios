@@ -18,6 +18,7 @@
     "db:seed": "bun scripts/seed.ts",
     "scrape": "bun scripts/scrape.ts",
     "prod:migrate": "node --env-file=.env.production.local node_modules/drizzle-kit/bin.cjs migrate",
+    "prod:seed": "bun --env-file=.env.production.local scripts/seed.ts",
     "telegram:test": "bun scripts/telegram-test.ts",
     "test:e2e": "playwright test"
   },

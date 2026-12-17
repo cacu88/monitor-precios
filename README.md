@@ -1,0 +1,104 @@
+# Supermarket Price Monitor (Uruguay)
+
+A daily price monitor for a small shop that sells the same products as the big supermarkets.
+Every morning it reads the public price and stock of each product in five Uruguayan stores,
+shows **my price vs. the cheapest one** on a dashboard and sends a **Telegram alert** when a
+competitor goes below my price, a price drops 10 % or more, stock changes or a store stops answering.
+
+**Live demo:** _link added after deploy_ — a basket of 8 real products in Disco, Devoto, Geant,
+El Dorado and El Revoltijo (Salto). "My price" is a made-up shop price. Admin is behind a password.
+(The app speaks Spanish and uses Uruguayan pesos, as it was built for the Uruguayan market.)
+
+## What it does
+
+- **Dashboard**: per product, my price, the cheapest competitor (only prices from the last 3 days,
+  only in the same currency: never pesos against dollars), the difference, a 30-day sparkline and
+  stores that failed today. Ties show "and N more".
+- **Product page**: a price-history chart per store with "my price" as a dashed line, drawn as
+  server-side SVG (no chart library, no client JS), plus the same data as a table.
+- **Alerts on Telegram**, all rule-based and unit-tested: a competitor *crosses* below my price;
+  a drop of 10 % or more vs. the last good reading; out of / back in stock (unknown stock is
+  ignored); a store failing 3 days in a row (once, not every day). Alerts go through an
+  **outbox**: an alert is marked sent only after Telegram confirms the message that carried it,
+  so a crash or a Telegram outage delays alerts instead of losing or duplicating them.
+- **Admin**: add a product (name, barcode, my price), then pick it in each store by pasting the
+  store link, by barcode, or by name search (El Revoltijo has no barcodes), with a **live preview**
+  of the price before saving. Pause or remove stores; edit or delete products.
+
+## Scraping, politely
+
+- One adapter per store platform, all reading **structured data**, not page layout:
+  JSON-LD `Product` (Disco/Devoto/Geant), the VTEX public catalog API by barcode (El Dorado), the
+  WooCommerce Store API by product id (El Revoltijo). Evidence for each store, and the stores left
+  out and why, is in [`spike/FINDINGS.md`](spike/FINDINGS.md).
+- **robots.txt** is fetched and honored for every origin and every redirect hop (own parser,
+  RFC 9309 rules, Crawl-delay), at least 2 s between requests to the same store, 10 s timeout,
+  3 MB body cap, an honest User-Agent, no cookies or personal data.
+- **Blocked is not out of stock**: a 403/429 or a challenge page marks the store as blocked for
+  the run and is shown as an error, never as a price or stock change.
+- Money is stored as **integer cents with a currency**; ambiguous strings like `12.990` are
+  rejected instead of guessed. Dates are **Montevideo calendar days**.
+- The admin preview fetches from the server, so it has an **SSRF guard** on every hop
+  (http/https only, public IPs only, IPv4-mapped/NAT64 IPv6 unwrapped, standard ports).
+
+## How it's built
+
+- **Astro** (SSR) on **Vercel**, **Tailwind**, **Zod**, **Drizzle + Turso (libSQL)** with versioned
+  migrations, **cheerio**. **Bun** as package manager, script runner and unit-test runner.
+- The daily job runs in **GitHub Actions** (cron), not in a public endpoint: stores run in
+  parallel, requests inside a store one at a time; re-runs only retry what failed today, and a
+  failed re-run never overwrites a good price of the same day.
+- **Admin login**: one password, HMAC-signed expiring cookie (HttpOnly, SameSite=Strict),
+  constant-time compare, per-IP lockout stored in the database (IP hashed). Forms are protected
+  by Astro's origin check; the preview endpoint only accepts JSON.
+- Public pages are cached at the CDN for 5 minutes; admin pages are `no-store`.
+
+| File | Role |
+| --- | --- |
+| `src/lib/adapters/` | JSON-LD, VTEX and WooCommerce parsers |
+| `src/lib/polite-client.ts` / `robots.ts` / `url-guard.ts` | HTTP client with robots.txt, delays, blocking detection and SSRF guard |
+| `src/lib/stores.ts` | The five stores and how each one identifies a product |
+| `src/lib/scrape.ts` / `scripts/scrape.ts` | Daily run (GitHub Actions) |
+| `src/lib/alerts.ts` / `alert-run.ts` / `telegram.ts` | Alert rules, outbox and Telegram digest |
+| `src/lib/dashboard.ts` / `chart.ts` / `queries.ts` | Dashboard numbers and SVG chart geometry |
+| `src/lib/admin.ts` / `auth.ts` | Admin input parsing, preview/search, login |
+| `src/pages/` | Dashboard, product page, admin, preview endpoint |
+
+## Run it locally
+
+1. Install [Bun](https://bun.sh), then `bun install`.
+2. `bun run db:migrate` (creates `local.db`), `bun run db:seed` (the 8-product basket),
+   `bun run scrape` (one real pass over the stores, about 20 s).
+3. Optional `.env.local`: `ADMIN_PASSWORD=` (12+ characters; without it the admin stays off),
+   `TELEGRAM_BOT_TOKEN=` and `TELEGRAM_CHAT_ID=` (without them alerts are printed, not sent).
+4. `bun run dev` and open http://localhost:4321.
+
+`bun run check <store> <ref>` reads one product live, e.g. `bun run check eldorado 7730241003654`.
+
+**Tests**: `bun test` (unit and database tests; they never touch the network, real responses are
+trimmed into `fixtures/`) and `bun run test:e2e` (Playwright on a desktop and a phone browser, with
+its own throwaway database and a fake store).
+
+## Deploy
+
+- Create a Turso database and a Vercel project; set `DATABASE_URL`, `DATABASE_AUTH_TOKEN` and
+  `ADMIN_PASSWORD` in Vercel. Keep a local copy in `.env.production.local` (never committed) and run
+  `bun run prod:migrate` before deploying code that needs new tables (`bun run prod:seed` loads
+  the demo basket once).
+- GitHub repository secrets for the daily job: `DATABASE_URL`, `DATABASE_AUTH_TOKEN`,
+  `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`. GitHub pauses scheduled workflows after 60 days
+  of repository inactivity. The first
+  run can be started by hand from the Actions tab (`workflow_dispatch`).
+
+## Limits
+
+- Disco, Devoto and Geant don't publish stock on the product page (it depends on the branch), so
+  their stock shows as unknown.
+- The same barcode isn't always the same product across chains, so matches are confirmed by
+  the owner in the preview instead of trusted blindly.
+- Tata and Tienda Inglesa are not included: one renders prices only in the browser, the other
+  refuses automated requests.
+
+## License
+
+All rights reserved: see [LICENSE](LICENSE). Published for portfolio and evaluation purposes.

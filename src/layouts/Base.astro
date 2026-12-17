@@ -11,6 +11,9 @@ const { title, description = 'Precios de supermercados de Uruguay revisados todo
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
     {admin && <meta name="robots" content="noindex" />}
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛒</text></svg>" />
   </head>
@@ -24,5 +27,8 @@ const { title, description = 'Precios de supermercados de Uruguay revisados todo
     <main class="mx-auto max-w-5xl px-4 py-6">
       <slot />
     </main>
+    <footer class="mx-auto max-w-5xl px-4 pb-8 pt-4 text-xs text-stone-500">
+      Demo de portfolio: no está afiliada a los supermercados mencionados. Hecho con Astro, Bun, Turso, GitHub Actions y Telegram.
+    </footer>
   </body>
 </html>

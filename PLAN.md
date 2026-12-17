@@ -135,6 +135,9 @@ Dates via `todayInMontevideo()`, never `toISOString()`.
    phone).
 5. **Ship**: landing, English README, LICENSE (all rights reserved), public GitHub repo,
    user creates Turso db + Vercel project + repo secrets, prod migrate, README live link.
+   2026-12-17: landing ("Cómo funciona" + example Telegram alert built by buildMessages from
+   src/lib/alert-sample.ts, shared with telegram:test), footer, og tags, README (EN), LICENSE DONE.
+   Pending (user accounts): GitHub repo, Turso, Vercel, secrets, prod:migrate, live link.
 
 Later/optional: CSV export, weekly summary, suggested price, WhatsApp alerts,
 daily USD rate to compare across currencies.

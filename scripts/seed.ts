@@ -9,6 +9,8 @@ import type { StoreId } from '../src/lib/stores';
 type BasketItem = { name: string; ean: string; gdu: string; eldorado: boolean; revoltijo: number | null; prices: Record<string, number> };
 const basket: { products: BasketItem[] } = await Bun.file(new URL('../spike/basket/basket.json', import.meta.url)).json();
 
+const target = process.env.DATABASE_URL || 'file:local.db';
+console.log(`seeding ${target.startsWith('file:') ? target : new URL(target).host}`); // host only, never the token
 const { db, client } = createDb();
 try {
   for (const item of basket.products) {

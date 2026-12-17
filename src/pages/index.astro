@@ -6,12 +6,21 @@ import { shortDay, todayInMontevideo } from '../lib/dates';
 import { verdictText } from '../lib/dashboard';
 import { formatCents } from '../lib/money';
 import { lastCheckDay, loadDashboard } from '../lib/queries';
+import { buildMessages } from '../lib/alert-run';
+import { sampleAlerts } from '../lib/alert-sample';
 
 const db = getDb();
 const today = todayInMontevideo();
 const [rows, last] = await Promise.all([loadDashboard(db, today), lastCheckDay(db)]);
 const stores = new Set(rows.flatMap((r) => r.listings.map((l) => l.storeName)));
 const tone = { good: 'text-emerald-700', bad: 'text-red-700', neutral: 'text-stone-500' };
+// The example alert is built by the same code that sends the real ones (names are HTML-escaped there).
+const example = buildMessages(today, sampleAlerts(today))[0].text;
+const steps = [
+  ['Cargás tus productos', 'Nombre, código de barras y tu precio. Para cada supermercado elegís el mismo producto, con una vista previa del precio antes de guardarlo.'],
+  ['Cada mañana se revisan las tiendas', 'Un proceso automático lee el precio y el stock públicos de cada producto. Respeta el robots.txt de cada sitio y espera entre pedidos.'],
+  ['Te avisa por Telegram', 'Cuando alguien queda por debajo de tu precio, cuando un precio baja 10 % o más, cuando cambia el stock o cuando una tienda deja de responder.'],
+];
 Astro.response.headers.set('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
 ---
 <Base title="Monitor de precios · supermercados de Uruguay">
@@ -69,4 +78,28 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=300, stale-while-r
   <p class="mt-4 text-xs text-stone-500">
     Solo se compara contra precios de los últimos 3 días y en la misma moneda. Precios públicos de cada sitio, leídos respetando su robots.txt.
   </p>
+
+  <section class="mt-12 grid gap-8 lg:grid-cols-[1fr_22rem]">
+    <div>
+      <h2 class="text-xl font-bold tracking-tight">Cómo funciona</h2>
+      <ol class="mt-4 space-y-4">
+        {steps.map(([title, text], i) => (
+          <li class="flex gap-3">
+            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-stone-900 text-sm font-semibold text-white">{i + 1}</span>
+            <div><h3 class="font-semibold">{title}</h3><p class="text-sm text-stone-600">{text}</p></div>
+          </li>
+        ))}
+      </ol>
+      <p class="mt-6 text-sm text-stone-600">
+        Pensado para una tienda o almacén que vende lo mismo que los supermercados y quiere saber, sin entrar a cinco sitios,
+        si su precio sigue siendo competitivo.
+      </p>
+    </div>
+    <figure>
+      <figcaption class="mb-2 text-sm font-semibold text-stone-700">Así llega el aviso <span class="font-normal text-stone-500">(ejemplo)</span></figcaption>
+      <div class="rounded-2xl bg-[#d9e6c3] p-3">
+        <div class="whitespace-pre-line rounded-xl rounded-tl-sm bg-white px-3 py-2 text-sm leading-relaxed shadow-sm" set:html={example} />
+      </div>
+    </figure>
+  </section>
 </Base>
