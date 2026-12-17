@@ -64,7 +64,10 @@ describe('sameSize', () => {
     expect(sameSize(parseSize('1 kg'), parseSize('1000g'))).toBe(true);
     expect(sameSize(parseSize('1 L'), parseSize('1000 cc'))).toBe(true);
     expect(sameSize(parseSize('500 g'), parseSize('1 kg'))).toBe(false);
-    expect(sameSize(parseSize('1 kg'), parseSize('1 L'))).toBe(false);
+    expect(sameSize(parseSize('1 kg'), parseSize('1 L'))).toBe(true); // "Yogur 1 kg" = "Yogur Sachet 1Lt"
+    expect(sameSize(parseSize('Yogur natural 1,2 kg'), parseSize('Yogur Sachet 1.2Lt'))).toBe(true);
+    expect(sameSize(parseSize('500 g'), parseSize('1 L'))).toBe(false);
+    expect(sameSize(parseSize('1 kg'), parseSize('6 u'))).toBe(false);
     expect(sameSize(null, parseSize('1 kg'))).toBeNull();
   });
 });

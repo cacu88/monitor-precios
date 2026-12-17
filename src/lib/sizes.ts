@@ -87,7 +87,9 @@ export function storeSizeFor(storeName: string, productSize: Size | null): Size 
 /** Same size within 2 % (a "1 kg" and a "1000 g" are the same; 500 g and 1 kg are not). */
 export function sameSize(a: Size | null, b: Size | null): boolean | null {
   if (!a || !b) return null; // unknown
-  if (a.unit !== b.unit) return false;
+  // Kilos against litres: stores write the same yogurt as "1 kg" and "1 Lt", so the amount is
+  // compared as if 1 g were 1 ml. Units ("6 u") are never weights or volumes.
+  if (a.unit !== b.unit && (a.unit === 'u' || b.unit === 'u')) return false;
   return Math.abs(a.amount - b.amount) / Math.max(a.amount, b.amount) <= 0.02;
 }
 
