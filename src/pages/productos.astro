@@ -1,6 +1,5 @@
 ---
 import Base from '../layouts/Base.astro';
-import Sparkline from '../components/Sparkline.astro';
 import { getDb } from '../db';
 import { shortDay, todayInMontevideo } from '../lib/dates';
 import { verdictText } from '../lib/dashboard';
@@ -11,6 +10,7 @@ import { buildMessages } from '../lib/alert-run';
 import { sampleAlerts } from '../lib/alert-sample';
 import MyStores from '../components/MyStores.astro';
 import { loadPrefs } from '../lib/prefs';
+import { STORES, type StoreId } from '../lib/stores';
 
 const db = getDb();
 const today = todayInMontevideo();
@@ -21,6 +21,15 @@ const valueItems = rows.map((r) => ({ id: r.product.id, name: r.product.name, ki
 const best = bestValue(valueItems);
 const bestKind = bestOfKind(valueItems); // product id → how many of its type were compared
 const stores = new Set(rows.flatMap((r) => r.listings.map((l) => l.storeName)));
+// One column per store that sells anything, in the usual order; every store, not only mine.
+const sold = new Set(rows.flatMap((r) => r.listings.map((l) => l.listing.store)));
+const cols = (Object.keys(STORES) as StoreId[]).filter((s) => sold.has(s));
+const isMine = (s: StoreId) => myStores != null && myStores.has(s); // marked only when the visitor picked some
+// The lowest price that can honestly be compared (recent, same currency, same size), in any store.
+const lowest = (r: (typeof rows)[number]) => {
+  const ps = r.listings.filter((l) => l.comparable).map((l) => l.lastOk!.priceCents!);
+  return ps.length ? Math.min(...ps) : null;
+};
 const tone = { good: 'text-emerald-700', bad: 'text-red-700', neutral: 'text-stone-500' };
 // The example alert is built by the same code that sends the real ones (names are HTML-escaped there).
 const example = buildMessages(today, sampleAlerts(today))[0].text;
@@ -46,37 +55,48 @@ const steps = [
   {rows.length === 0 ? (
     <p class="rounded-lg border border-dashed border-stone-300 p-8 text-center text-stone-500">No hay productos cargados.</p>
   ) : (
-    <div class="overflow-x-auto rounded-lg border border-stone-200 bg-white">
+    <div class="overflow-x-auto rounded-lg border border-stone-200 bg-white" data-testid="compare">
       <table class="w-full text-sm">
-        <thead class="bg-stone-100 text-left text-xs uppercase tracking-wide text-stone-500">
+        <thead class="bg-stone-100 text-xs uppercase tracking-wide text-stone-500">
           <tr>
-            <th class="px-3 py-2">Producto</th>
-            <th class="px-3 py-2 text-right">Más barato</th>
-            <th class="px-3 py-2">Ahorro u objetivo</th>
-            <th class="hidden px-3 py-2 sm:table-cell">Más barato, 30 días</th>
-            <th class="hidden px-3 py-2 sm:table-cell">Revisión</th>
+            <th class="sticky left-0 bg-stone-100 px-3 py-2 text-left">Producto</th>
+            {cols.map((s) => (
+              <th class="px-3 py-2 text-right" data-testid="store-col" data-mine={isMine(s) ? '' : undefined}>
+                {STORES[s].name}{isMine(s) && <span class="block font-normal normal-case tracking-normal text-stone-400">mi tienda</span>}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody class="divide-y divide-stone-100">
           {rows.map((r) => {
             const v = verdictText(r);
-            const c = r.cheapest?.lastOk;
+            const low = lowest(r);
+            const by = new Map(r.listings.map((l) => [l.listing.store, l]));
             return (
               <tr class="hover:bg-stone-50" data-testid="product-row">
-                <td class="px-3 py-2"><a href={`/producto/${r.product.id}`} class="font-medium text-stone-900 underline-offset-2 hover:underline">{r.product.name}</a>
+                <td class="sticky left-0 min-w-40 max-w-64 bg-white px-3 py-2"><a href={`/producto/${r.product.id}`} class="font-medium text-stone-900 underline-offset-2 hover:underline">{r.product.name}</a>
+                  {r.unit && r.cheapest && <span class="block text-xs text-stone-500" data-testid="unit-price">{formatUnitPrice(r.unit, r.product.currency)} en {r.cheapest!.storeName}</span>}
                   {bestKind.has(r.product.id) ? (
                     <span class="block text-xs text-emerald-700" data-testid="best-of-kind">✓ el más barato por {r.unit!.per} de {kindOf(r.product).toLowerCase()} ({bestKind.get(r.product.id)})</span>
                   ) : best.has(r.product.id) && <span class="block text-xs text-emerald-700" data-testid="best-value">✓ conviene esta presentación (por {r.unit!.per})</span>}
-                  {r.failing > 0 && <span class="block text-xs text-amber-700 sm:hidden">⚠ {r.failing} con error</span>}
+                  {r.product.myPriceCents != null && <span class={`block text-xs ${tone[v.tone]}`}>{v.icon} {v.short}{v.rest}</span>}
                 </td>
-                <td class="px-3 py-2 text-right tabular-nums">
-                  {c ? <>{formatCents(c.priceCents!, c.currency!)}<span class="block text-xs text-stone-500">{r.cheapest!.storeName}{r.tiedWithCheapest > 0 && ` y ${r.tiedWithCheapest} más`}</span>{r.unit && <span class="block text-xs text-stone-500" data-testid="unit-price">{formatUnitPrice(r.unit, r.product.currency)}</span>}</> : '—'}
-                </td>
-                <td class={`px-3 py-2 ${tone[v.tone]}`}><span aria-hidden="true">{v.icon}</span> <span class="whitespace-nowrap">{v.short}</span><span class="hidden sm:inline">{v.rest}</span></td>
-                <td class="hidden px-3 py-2 sm:table-cell"><Sparkline values={r.spark} label={`Precio más bajo en tus tiendas, últimos 30 días`} /></td>
-                <td class="hidden px-3 py-2 text-xs sm:table-cell">
-                  {r.failing > 0 ? <span class="text-amber-700">⚠ {r.failing} con error</span> : <span class="text-stone-500">✓ {r.listings.length} tiendas</span>}
-                </td>
+                {cols.map((s) => {
+                  const l = by.get(s);
+                  const c = l?.lastOk;
+                  if (!l) return <td class="px-3 py-2 text-right text-stone-300" data-store={s}>—</td>;
+                  if (!c) return <td class="px-3 py-2 text-right text-xs text-amber-700" data-store={s}>{l.last ? '⚠ error' : 'sin leer'}</td>;
+                  const cheap = l.comparable && c.priceCents === low;
+                  return (
+                    <td class={`px-3 py-2 text-right tabular-nums ${cheap ? 'font-semibold text-emerald-700' : l.comparable ? '' : 'text-stone-400'}`} data-store={s} data-cheapest={cheap ? '' : undefined}>
+                      {cheap && <span aria-label="el más barato">✓ </span>}{formatCents(c.priceCents!, c.currency!)}
+                      {l.sizeMismatch ? <span class="block text-xs font-normal">otro tamaño</span>
+                        : !l.fresh ? <span class="block text-xs font-normal">del {shortDay(c.checkedOn)}</span>
+                        : c.stock === 'out' && <span class="block text-xs font-normal text-amber-700">sin stock</span>}
+                      {l.last && !l.last.ok && <span class="block text-xs font-normal text-amber-700">⚠ error hoy</span>}
+                    </td>
+                  );
+                })}
               </tr>
             );
           })}

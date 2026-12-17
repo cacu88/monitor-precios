@@ -11,8 +11,9 @@ test('the public dashboard loads and a product shows its chart', async ({ page }
   await expect(yerba).toContainText('$ 195'); // El Dorado's new price
   await expect(yerba).toContainText('El Dorado');
   await expect(yerba).toContainText('en tu objetivo ($ 5 abajo)'); // target $ 200
-  await expect(yerba.getByTestId('unit-price')).toHaveText('$ 195/kg');
-  await expect(rows.filter({ hasText: 'Arroz Blue Patna 1 kg' })).toContainText('1 con error');
+  await expect(yerba.getByTestId('unit-price')).toHaveText('$ 195/kg en El Dorado');
+  await expect(yerba.locator('[data-cheapest]')).toHaveAttribute('data-store', 'eldorado'); // one column per store
+  await expect(rows.filter({ hasText: 'Arroz Blue Patna 1 kg' })).toContainText('⚠ error');
 
   await yerba.getByRole('link', { name: 'Yerba Canarias 1 kg' }).click();
   await expect(page.getByRole('heading', { name: 'Yerba Canarias 1 kg' })).toBeVisible();
@@ -30,7 +31,10 @@ test('my stores (per visitor, in cookies)', async ({ page }) => {
   await box.getByRole('button', { name: 'Guardar' }).click();
   await expect(page).toHaveURL(/\/productos$/);
   await expect(box).toContainText('Mis tiendas: Disco');
-  await expect(page.getByTestId('product-row').filter({ hasText: 'Yerba Canarias' })).not.toContainText('El Dorado');
+  await expect(page.locator('[data-testid="store-col"][data-mine]')).toHaveText(['Discomi tienda']);
+  // The comparison still shows every store: El Dorado is still the cheapest overall.
+  const yerba = page.getByTestId('product-row').filter({ hasText: 'Yerba Canarias' });
+  await expect(yerba.locator('[data-cheapest]')).toHaveAttribute('data-store', 'eldorado');
 });
 
 test('the notebook: add, quantity, cross out, remove; it survives a reload', async ({ page }) => {
@@ -47,7 +51,8 @@ test('the notebook: add, quantity, cross out, remove; it survives a reload', asy
   await search.press('Enter');
   const yerba = sheet.getByTestId('list-item').filter({ hasText: 'Yerba Canarias' });
   await expect(yerba).toContainText('$ 195');
-  await expect(sheet.getByTestId('store-group').filter({ hasText: 'El Dorado' })).toContainText('Yerba');
+  await expect(sheet.getByTestId('store-group').filter({ hasText: 'Comprar en El Dorado' })).toContainText('Yerba');
+  await expect(sheet.getByTestId('where')).toContainText('todo en El Dorado');
 
   await yerba.locator('summary').click();
   const more = yerba.getByRole('button', { name: /Uno más/ });

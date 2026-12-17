@@ -207,3 +207,7 @@ prod:reset-products (backup in backups/, gitignored; typed confirmation; --resto
 prod:load-products <file> (empty db only; products + stores + owner's list, then reads prices). Sizes: three digits
 after a separator are thousands in g/ml and decimals in kg/L; "90 GRS. X 3 UN." is a pack. The tick button needs
 z-index: a crossed-out row is translucent (stacking context) and covered it.
+
+## 2026-12-17 — Where to shop, and every store side by side
+- List: each group reads "Comprar en <store>" with its subtotal, and a line under the title says which stores to go to.
+- Productos: one column per store (all of them, not only mine), the lowest comparable price marked ✓; old prices, other sizes, out of stock and errors are labeled in the cell. "Mi tienda" marks the visitor's picks. The sparkline column went away (it is on each product's page).

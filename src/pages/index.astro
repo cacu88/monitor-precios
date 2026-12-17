@@ -21,8 +21,10 @@ const { split, bestSingle } = basket;
 const money = (c: number) => formatCents(c, 'UYU');
 
 type Line = { id: number; name: string; qty: number; price: string | null };
-const groups: { title: string; lines: Line[] }[] = split.byStore.map((g) => ({
-  title: g.name,
+const groups: { title: string; store?: string; subtotal?: string; lines: Line[] }[] = split.byStore.map((g) => ({
+  title: `Comprar en ${g.name}`,
+  store: g.name,
+  subtotal: money(g.items.reduce((sum, i) => sum + i.cents, 0)),
   lines: g.items.map((i) => ({ id: i.id, name: i.name, qty: i.qty, price: money(i.cents) })),
 }));
 const placed = new Set(split.byStore.flatMap((g) => g.items.map((i) => i.id)));
@@ -40,6 +42,8 @@ if (rest.length) {
   if (rest.every((r) => r.cheapest)) groups.at(-1)!.title = 'En otra moneda';
 }
 const lines = groups.flatMap((g) => g.lines);
+const where = split.byStore.map((g) => g.name);
+const whereText = where.length > 1 ? `${where.slice(0, -1).join(', ')} y ${where.at(-1)}` : where[0];
 const anyDone = lines.some((l) => done.has(l.id));
 const addable = rows.filter((r) => !list.has(r.product.id));
 const example = rows.filter((r) => r.cheapest && r.product.currency === 'UYU').slice(0, 5);
@@ -56,6 +60,11 @@ const pen = 'h-8 min-w-8 cursor-pointer rounded border border-current px-2 text-
           <h1 class="sheet-title">Lista de compras</h1>
           <p>{dateText}</p>
         </header>
+        {where.length > 0 && (
+          <p class="sheet-text" data-testid="where">
+            {where.length === 1 ? <>Lo más barato: todo en <strong>{whereText}</strong>.</> : <>Para pagar menos, repartí la compra entre <strong>{whereText}</strong>: cada cosa está anotada debajo de la tienda donde sale menos.</>}
+          </p>
+        )}
 
         {lines.length === 0 && (
           <div class="sheet-text">
@@ -75,7 +84,7 @@ const pen = 'h-8 min-w-8 cursor-pointer rounded border border-current px-2 text-
           <input type="hidden" name="kind" value="item" />
           {groups.map((g) => (
             <section data-testid="store-group">
-              <h2 class="sheet-text"><span class="sheet-store">{g.title}</span></h2>
+              <h2 class="sheet-text flex items-baseline justify-between gap-3"><span class="sheet-store">{g.title}</span>{g.subtotal && <span class="tabular-nums opacity-70">{g.subtotal}</span>}</h2>
               <ul>
                 {g.lines.map((l) => {
                   const isDone = done.has(l.id);
