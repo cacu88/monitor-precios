@@ -10,6 +10,13 @@ Read PLAN.md (what/why/stages) and spike/FINDINGS.md (store evidence) first.
   requests per domain, 10 s timeout, generic UA `monitor-precios-demo/<version> (portfolio project)`,
   no personal data in requests. Blocked (403/429/challenge) ≠ out of stock.
 - Tests never hit the network: use files in `fixtures/` (trimmed copies of real responses).
+  `bun test` = unit tests in `tests/` (bunfig.toml root). `bun run test:e2e` = Playwright 1.65.1
+  against `astro dev` on port 4410 with its own DB (`e2e/.tmp`, seeded by `e2e/seed.ts`) and a
+  fake El Revoltijo (`E2E_FAKE_STORES=1`, ignored on Vercel). Locate the store select by role
+  (`combobox`): its label text also matches "Producto en la tienda".
+- Local dev: `bun run dev` (Bun loads `.env.local` into process.env; plain `astro dev` doesn't).
+  Admin needs `ADMIN_PASSWORD` (12+ chars); without it /admin stays disabled.
+- Server code reads secrets from `process.env` at request time, never `import.meta.env`.
 - Ask the user before installing any dependency.
 - Production: the user runs `prod:*` scripts and creates Turso/Vercel/GitHub secrets.
   Never push to main (= deploy) without an explicit OK. Never read `.env*` files.

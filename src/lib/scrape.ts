@@ -3,7 +3,7 @@ import type { Db } from '../db';
 import { listings, priceChecks, scrapeRuns } from '../db/schema';
 import { todayInMontevideo } from './dates';
 import type { PoliteClient } from './polite-client';
-import { checkListing, isStoreId, STORES } from './stores';
+import { checkListing, isStoreId, safePageUrl, STORES } from './stores';
 import type { CheckResult } from './types';
 
 export type ScrapeSummary = {
@@ -78,7 +78,7 @@ export async function runScrape(opts: {
   };
   try {
     const active = await db
-      .select({ id: listings.id, store: listings.store, ref: listings.ref, okToday: sql<number>`${priceChecks.id} is not null` })
+      .select({ id: listings.id, store: listings.store, ref: listings.ref, pageUrl: listings.pageUrl, okToday: sql<number>`${priceChecks.id} is not null` })
       .from(listings)
       .leftJoin(priceChecks, and(eq(priceChecks.listingId, listings.id), eq(priceChecks.checkedOn, checkedOn), eq(priceChecks.ok, true)))
       .where(eq(listings.active, true))
@@ -109,6 +109,8 @@ export async function runScrape(opts: {
           }
           try {
             await saveCheck(db, l.id, checkedOn, now().toISOString(), r);
+            const page = r.ok && !l.pageUrl ? safePageUrl(known.id, r.url) : null;
+            if (page) await db.update(listings).set({ pageUrl: page }).where(eq(listings.id, l.id));
           } catch (e) {
             fail('db');
             log(`${known.name.padEnd(12)} #${l.id} DB ERROR ${(e as Error).message}`);

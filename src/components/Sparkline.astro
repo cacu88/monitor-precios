@@ -1,0 +1,12 @@
+---
+import { sparkPath } from '../lib/chart';
+
+type Props = { values: (number | null)[]; label: string };
+const { values, label } = Astro.props;
+const d = sparkPath(values, 96, 24);
+---
+{d ? (
+  <svg width="96" height="24" viewBox="0 0 96 24" role="img" aria-label={label} class="text-stone-500">
+    <path d={d} fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" />
+  </svg>
+) : <span class="text-xs text-stone-400">sin datos</span>}

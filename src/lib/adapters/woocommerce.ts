@@ -3,7 +3,7 @@ import { minorUnitsToCents, toCurrency } from '../money';
 import { ParseError, type Extracted } from '../types';
 
 const Prices = z.object({ price: z.string(), currency_code: z.string(), currency_minor_unit: z.number() });
-const Product = z.object({ id: z.number(), name: z.string(), prices: Prices, is_in_stock: z.boolean() });
+const Product = z.object({ id: z.number(), name: z.string(), prices: Prices, is_in_stock: z.boolean(), permalink: z.string().nullish() });
 
 export function wooProductUrl(origin: string, id: number): string {
   return `${origin}/wp-json/wc/store/v1/products/${id}`;
@@ -26,5 +26,6 @@ export function parseWooProduct(json: unknown, id: number): Extracted {
     stock: p.data.is_in_stock ? 'in' : 'out',
     name: p.data.name,
     gtin: null, // El Revoltijo exposes no barcode
+    url: p.data.permalink ?? undefined,
   };
 }

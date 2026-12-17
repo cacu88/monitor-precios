@@ -27,7 +27,7 @@ export type GetResult =
 const CHALLENGE = /cf-chl-|cf_chl_|Just a moment\.\.\.|Attention Required! \| Cloudflare|captcha-delivery\.com|Access Denied/i;
 
 /**
- * One instance per run. Sequential use per host is assumed (the job awaits each request).
+ * One instance per run (the admin preview shares one per warm instance).
  * - robots.txt fetched once per origin, checked on every hop (redirects followed by hand).
  * - waits max(minDelay, Crawl-delay) between requests to a host; Crawl-delay > 30 s → skip host.
  * - 403/429/challenge → 'blocked' and the host is skipped for the rest of the run.
@@ -116,12 +116,13 @@ export class PoliteClient {
   }
 
   private async request(url: URL, accept: string, delayMs: number): Promise<{ response: Response } | { ok: false; error: ErrorKind; detail?: string }> {
+    // Reserve this host's next slot before sleeping, so concurrent callers (the shared admin
+    // preview client) queue up instead of firing together.
     const last = this.lastHit.get(url.host);
-    if (last != null) {
-      const wait = last + delayMs - this.now();
-      if (wait > 0) await this.sleep(wait);
-    }
-    this.lastHit.set(url.host, this.now());
+    const slot = last == null ? this.now() : Math.max(this.now(), last + delayMs);
+    this.lastHit.set(url.host, slot);
+    const wait = slot - this.now();
+    if (wait > 0) await this.sleep(wait);
     try {
       const response = await this.fetchFn(url.toString(), {
         redirect: 'manual',

@@ -42,11 +42,22 @@ export function listingUrl(store: StoreId, ref: string): string {
   }
 }
 
+/** A page URL from a store response, kept only if it is https on that store's own origin (it ends up in an href). */
+export function safePageUrl(store: StoreId, raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const u = new URL(raw);
+    return u.origin === STORES[store].origin && u.protocol === 'https:' ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Public product page for people (the dashboard links here). */
 export function listingPageUrl(store: StoreId, ref: string, permalink?: string | null): string {
   const s = STORES[store];
   if (s.adapter === 'jsonld') return `${s.origin}/product/${ref}`;
-  return permalink ?? s.origin;
+  return safePageUrl(store, permalink) ?? s.origin;
 }
 
 export function parseFor(store: StoreId, ref: string, body: string): Extracted {

@@ -15,6 +15,13 @@
       "when": 1797457735238,
       "tag": "0001_alerts_outbox",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797478589556,
+      "tag": "0002_login_failures",
+      "breakpoints": true
     }
   ]
 }

@@ -123,8 +123,16 @@ Dates via `todayInMontevideo()`, never `toISOString()`.
    after Telegram confirms the message that carried them (crash/Telegram down → retried next run,
    no duplicates). Digest packed by whole product blocks under 4000 chars; token redacted in errors;
    429 retry_after honored once. `bun run telegram:test`. Without TELEGRAM_* → dry run in the log.
-4. **UI**: dashboard + detail SVG chart + admin with preview; 2–3 e2e flows
-   (demo loads, login, add listing with preview).
+4. **UI** — DONE 2026-12-17: `/` dashboard (my price vs cheapest fresh same-currency price,
+   ties "y N más", 30-day sparkline, failing count; phone hides sparkline/status columns),
+   `/producto/[id]` (server SVG chart from the first day with data, 14–60 days, store colors =
+   dataviz palette slots 1–5, dashed "my price", hover titles, table view), `/admin` (login with
+   ADMIN_PASSWORD + signed cookie SameSite=Strict + per-IP lockout in `login_failures`, migration
+   0002; products CRUD; add listing by store link / barcode / El Revoltijo name search, with live
+   preview via `/api/admin/preview` (JSON only, SSRF guard); pause/remove listings).
+   The daily run now fills `listings.page_url` from VTEX `link` / Woo `permalink` (only https on
+   the store's own origin). Public pages cached 5 min at the CDN. 6 Playwright tests (desktop +
+   phone).
 5. **Ship**: landing, English README, LICENSE (all rights reserved), public GitHub repo,
    user creates Turso db + Vercel project + repo secrets, prod migrate, README live link.
 

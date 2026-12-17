@@ -1,0 +1,28 @@
+---
+import '../styles/global.css';
+
+type Props = { title: string; description?: string; admin?: boolean };
+const { title, description = 'Precios de supermercados de Uruguay revisados todos los días: tu precio contra el más barato.', admin = false } = Astro.props;
+---
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {admin && <meta name="robots" content="noindex" />}
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛒</text></svg>" />
+  </head>
+  <body class="min-h-screen bg-stone-50 text-stone-900 antialiased">
+    <header class="border-b border-stone-200 bg-white">
+      <nav class="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3">
+        <a href="/" class="font-semibold tracking-tight">🛒 Monitor de precios</a>
+        <a href={admin ? '/' : '/admin'} class="text-sm text-stone-600 hover:text-stone-900">{admin ? 'Ver panel' : 'Administrar'}</a>
+      </nav>
+    </header>
+    <main class="mx-auto max-w-5xl px-4 py-6">
+      <slot />
+    </main>
+  </body>
+</html>

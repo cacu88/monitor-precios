@@ -95,3 +95,14 @@ export const scrapeRuns = sqliteTable('scrape_runs', {
   failCount: integer('fail_count').notNull().default(0),
   trigger: text('trigger').notNull().default('manual'), // schedule | manual | workflow_dispatch
 });
+
+/** Admin login attempts per hashed IP (in the DB so the lockout works across Vercel instances). */
+export const loginFailures = sqliteTable(
+  'login_failures',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    at: integer('at').notNull(), // epoch ms
+    ipHash: text('ip_hash').notNull(),
+  },
+  (t) => [index('login_failures_ip_idx').on(t.ipHash, t.at)],
+);

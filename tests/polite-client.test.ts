@@ -39,6 +39,18 @@ describe('PoliteClient', () => {
     expect(calls).toEqual(['https://a.uy/robots.txt', 'https://a.uy/p/1', 'https://a.uy/p/2']);
     expect(slept).toEqual([2000, 2000]);
   });
+  test('concurrent callers queue up per host (shared admin client)', async () => {
+    const times: number[] = [];
+    const fetch: FetchLike = async (url) => {
+      if (url.endsWith('/robots.txt')) return new Response('', { status: 404 });
+      times.push(performance.now());
+      return new Response('ok', { status: 200 });
+    };
+    const client = new PoliteClient({ fetch, minDelayMs: 40 });
+    await Promise.all([1, 2, 3].map((i) => client.get(`https://a.uy/p/${i}`)));
+    expect(times).toHaveLength(3);
+    for (let i = 1; i < times.length; i++) expect(times[i] - times[i - 1]).toBeGreaterThanOrEqual(35);
+  });
   test('robots disallow → no request to the page', async () => {
     const { client, calls } = setup({ 'https://a.uy/robots.txt': OK_ROBOTS });
     expect(await client.get('https://a.uy/checkout/x')).toEqual({ ok: false, error: 'robots' });

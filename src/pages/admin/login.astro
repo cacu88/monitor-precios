@@ -1,0 +1,49 @@
+---
+import Base from '../../layouts/Base.astro';
+import { getDb } from '../../db';
+import { adminPassword, clientIp, createSession, isAdmin, LOCK_MINUTES, loginSucceeded, passwordMatches, SESSION_COOKIE, SESSION_DAYS, startLoginAttempt } from '../../lib/auth';
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const password = adminPassword();
+if (password && isAdmin(Astro.cookies)) return Astro.redirect('/admin', 303);
+
+let error = '';
+if (Astro.request.method === 'POST' && password) {
+  const form = await Astro.request.formData();
+  const db = getDb();
+  const attempt = await startLoginAttempt(db, clientIp(Astro.request.headers));
+  if (attempt === null) {
+    error = `Demasiados intentos fallidos. Probá de nuevo en ${LOCK_MINUTES} minutos.`;
+  } else if (!passwordMatches(String(form.get('password') ?? ''), password)) {
+    await new Promise((r) => setTimeout(r, 1000)); // each wrong guess is also slow
+    error = 'Contraseña incorrecta.';
+  } else {
+    await loginSucceeded(db, attempt);
+    Astro.cookies.set(SESSION_COOKIE, createSession(password), {
+      httpOnly: true,
+      secure: import.meta.env.PROD,
+      sameSite: 'strict',
+      path: '/',
+      maxAge: SESSION_DAYS * 86_400,
+    });
+    return Astro.redirect('/admin', 303);
+  }
+}
+---
+<Base title="Entrar · Monitor de precios" admin>
+  <div class="mx-auto max-w-sm">
+    <h1 class="text-xl font-bold">Administrar</h1>
+    {!password ? (
+      <p class="mt-3 text-sm text-stone-600">La administración está desactivada en este sitio. El panel es público y de solo lectura.</p>
+    ) : (
+      <form method="post" class="mt-4 space-y-3">
+        <label class="block text-sm">
+          <span class="text-stone-700">Contraseña</span>
+          <input type="password" name="password" required autocomplete="current-password" autofocus class="mt-1 w-full rounded-md border border-stone-300 px-3 py-2" />
+        </label>
+        {error && <p class="text-sm text-red-700" role="alert">{error}</p>}
+        <button class="w-full rounded-md bg-stone-900 px-3 py-2 font-medium text-white hover:bg-stone-700">Entrar</button>
+      </form>
+    )}
+  </div>
+</Base>

@@ -1,0 +1,233 @@
+---
+import Base from '../../../layouts/Base.astro';
+import { getDb } from '../../../db';
+import { addListing, deleteListing, deleteProduct, InputError, setListingActive, updateProduct } from '../../../lib/admin';
+import { isAdmin } from '../../../lib/auth';
+import { errorText, listingStatus } from '../../../lib/dashboard';
+import { shortDay, todayInMontevideo } from '../../../lib/dates';
+import { formatCents } from '../../../lib/money';
+import { loadProduct } from '../../../lib/queries';
+import { listingPageUrl, isStoreId, STORES } from '../../../lib/stores';
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+if (!isAdmin(Astro.cookies)) return Astro.redirect('/admin/login', 303);
+const db = getDb();
+const id = Number(Astro.params.id);
+if (!Number.isInteger(id) || id <= 0) return new Response('No existe ese producto', { status: 404 });
+
+let error = '';
+let errorFor = '';
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = String(form.get('action') ?? '');
+  const listingId = Number(form.get('listingId'));
+  if ((action === 'pause' || action === 'resume' || action === 'remove-listing') && !(Number.isInteger(listingId) && listingId > 0)) {
+    return new Response('Pedido inválido', { status: 400 });
+  }
+  try {
+    if (action === 'update') await updateProduct(db, id, form);
+    else if (action === 'delete') {
+      await deleteProduct(db, id);
+      return Astro.redirect('/admin', 303);
+    } else if (action === 'add-listing') await addListing(db, id, form);
+    else if (action === 'pause' || action === 'resume') await setListingActive(db, id, listingId, action === 'resume');
+    else if (action === 'remove-listing') await deleteListing(db, id, listingId);
+    return Astro.redirect(Astro.url.pathname, 303); // POST → redirect → GET: a reload never re-submits
+  } catch (e) {
+    if (!(e instanceof InputError)) throw e;
+    error = e.message;
+    errorFor = action;
+  }
+}
+
+const today = todayInMontevideo();
+const data = await loadProduct(db, id, today);
+if (!data) return new Response('No existe ese producto', { status: 404 });
+const p = data.summary.product;
+const byId = new Map(data.listings.map((l) => [l.id, listingStatus(l, data.checks, p.currency, today)]));
+const used = new Set(data.listings.map((l) => l.store));
+const free = Object.values(STORES).filter((s) => !used.has(s.id));
+const price = p.myPriceCents != null ? (p.myPriceCents / 100).toLocaleString('es-UY', { useGrouping: false, maximumFractionDigits: 2 }) : '';
+const input = 'mt-1 w-full rounded-md border border-stone-300 px-3 py-2';
+const hints: Record<string, string> = {
+  jsonld: 'Pegá el link del producto en esa tienda.',
+  vtex: 'Código de barras; vacío = el del producto.',
+  woocommerce: 'Número de producto: buscalo por nombre.',
+};
+---
+<Base title={`${p.name} · Administrar`} admin>
+  <a href="/admin" class="text-sm text-stone-500 hover:text-stone-900">← Productos</a>
+  <h1 class="mt-2 text-2xl font-bold tracking-tight">{p.name}</h1>
+  <a href={`/producto/${p.id}`} class="text-sm text-stone-500 underline-offset-2 hover:underline">Ver en el panel</a>
+
+  <section class="mt-6">
+    <h2 class="text-lg font-semibold">Tiendas</h2>
+    <ul class="mt-2 divide-y divide-stone-100 rounded-lg border border-stone-200 bg-white">
+      {data.listings.map((l) => {
+        const s = byId.get(l.id);
+        return (
+          <li class="flex flex-wrap items-center justify-between gap-3 px-4 py-3" data-testid="listing">
+            <div>
+              <a href={isStoreId(l.store) ? listingPageUrl(l.store, l.ref, l.pageUrl) : '#'} target="_blank" rel="noopener noreferrer" class="font-medium underline-offset-2 hover:underline">{isStoreId(l.store) ? STORES[l.store].name : l.store}</a>
+              {!l.active && <span class="ml-1 rounded bg-stone-100 px-1.5 py-0.5 text-xs text-stone-600">pausada</span>}
+              <span class="block break-all text-xs text-stone-500">{l.ref}</span>
+            </div>
+            <div class="text-right text-sm">
+              {s?.lastOk ? <span class="tabular-nums">{formatCents(s.lastOk.priceCents!, s.lastOk.currency!)}</span> : <span class="text-stone-400">sin precio</span>}
+              {s?.last && !s.last.ok && <span class="block text-xs text-amber-700">⚠ {shortDay(s.last.checkedOn)}: {errorText(s.last.error)}</span>}
+            </div>
+            <form method="post" class="flex gap-2 text-sm">
+              <input type="hidden" name="listingId" value={l.id} />
+              <button name="action" value={l.active ? 'pause' : 'resume'} class="rounded-md border border-stone-300 px-2 py-1 hover:bg-stone-50">{l.active ? 'Pausar' : 'Reanudar'}</button>
+              <button name="action" value="remove-listing" class="rounded-md border border-red-200 px-2 py-1 text-red-700 hover:bg-red-50" data-confirm="¿Quitar esta tienda y su historia de precios?">Quitar</button>
+            </form>
+          </li>
+        );
+      })}
+      {data.listings.length === 0 && <li class="px-4 py-6 text-center text-sm text-stone-500">Todavía no hay tiendas. Agregá la primera abajo.</li>}
+    </ul>
+
+    {free.length > 0 && (
+      <form method="post" class="mt-4 max-w-xl space-y-3 rounded-lg border border-stone-200 bg-white p-4" id="add-listing" data-product={p.id}>
+        <h3 class="font-medium">Agregar tienda</h3>
+        <input type="hidden" name="action" value="add-listing" />
+        <input type="hidden" name="pageUrl" value="" />
+        <label class="block text-sm">
+          <span class="text-stone-700">Tienda</span>
+          <select name="store" required class={input}>
+            {free.map((s) => <option value={s.id} data-adapter={s.adapter} data-hint={hints[s.adapter]}>{s.name}{s.city ? ` (${s.city})` : ''}</option>)}
+          </select>
+        </label>
+        <div data-search hidden class="space-y-2">
+          <div class="flex gap-2">
+            <input name="q" placeholder="Buscar por nombre" value={p.name} maxlength="60" class="w-full rounded-md border border-stone-300 px-3 py-2 text-sm" />
+            <button type="button" data-do-search class="rounded-md border border-stone-300 px-3 text-sm hover:bg-stone-50">Buscar</button>
+          </div>
+          <ul data-results class="divide-y divide-stone-100 text-sm"></ul>
+        </div>
+        <label class="block text-sm">
+          <span class="text-stone-700">Producto en la tienda</span>
+          <input name="ref" maxlength="300" class={input} />
+          <span data-hint class="mt-1 block text-xs text-stone-500"></span>
+        </label>
+        <div data-preview aria-live="polite" class="text-sm"></div>
+        {errorFor === 'add-listing' && <p class="text-sm text-red-700" role="alert">{error}</p>}
+        <div class="flex gap-2">
+          <button type="button" data-do-preview class="rounded-md border border-stone-300 px-4 py-2 font-medium hover:bg-stone-50">Vista previa</button>
+          <button class="rounded-md bg-stone-900 px-4 py-2 font-medium text-white hover:bg-stone-700">Agregar</button>
+        </div>
+      </form>
+    )}
+  </section>
+
+  <section class="mt-8 max-w-md">
+    <h2 class="text-lg font-semibold">Datos del producto</h2>
+    <form method="post" class="mt-3 space-y-3">
+      <input type="hidden" name="action" value="update" />
+      <label class="block text-sm"><span class="text-stone-700">Nombre</span><input name="name" required minlength="2" maxlength="120" value={p.name} class={input} /></label>
+      <label class="block text-sm"><span class="text-stone-700">Código de barras</span><input name="ean" inputmode="numeric" maxlength="20" value={p.ean ?? ''} class={input} /></label>
+      <label class="block text-sm"><span class="text-stone-700">Mi precio en pesos</span><input name="myPrice" inputmode="decimal" maxlength="20" value={price} class={input} /></label>
+      {errorFor === 'update' && <p class="text-sm text-red-700" role="alert">{error}</p>}
+      <button class="rounded-md bg-stone-900 px-4 py-2 font-medium text-white hover:bg-stone-700">Guardar</button>
+    </form>
+    <form method="post" class="mt-6">
+      <button name="action" value="delete" class="text-sm text-red-700 hover:underline" data-confirm="¿Borrar el producto con todas sus tiendas e historia?">Borrar producto</button>
+    </form>
+  </section>
+</Base>
+
+<script>
+  // Small progressive enhancement: confirm destructive buttons, preview a price, search a store.
+  // Everything works without JS except preview/search (the server still validates on "Agregar").
+  import { formatCents } from '../../../lib/money';
+
+  document.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-confirm]');
+    if (b && !confirm(b.dataset.confirm!)) e.preventDefault();
+  });
+
+  const form = document.querySelector<HTMLFormElement>('#add-listing');
+  if (form) {
+    const $ = <T extends Element>(sel: string) => form.querySelector<T>(sel)!;
+    const store = $<HTMLSelectElement>('select[name=store]');
+    const ref = $<HTMLInputElement>('input[name=ref]');
+    const pageUrl = $<HTMLInputElement>('input[name=pageUrl]');
+    const preview = $<HTMLDivElement>('[data-preview]');
+    const search = $<HTMLDivElement>('[data-search]');
+    const results = $<HTMLUListElement>('[data-results]');
+
+    const line = (text: string, cls = '') => {
+      const el = document.createElement('p');
+      el.textContent = text;
+      el.className = cls;
+      return el;
+    };
+    const sync = () => {
+      const opt = store.selectedOptions[0];
+      $<HTMLSpanElement>('[data-hint]').textContent = opt?.dataset.hint ?? '';
+      search.hidden = opt?.dataset.adapter !== 'woocommerce';
+      preview.replaceChildren();
+      results.replaceChildren();
+      pageUrl.value = '';
+    };
+    store.addEventListener('change', sync);
+    ref.addEventListener('input', () => (pageUrl.value = ''));
+    sync();
+
+    async function call(body: object) {
+      const res = await fetch('/api/admin/preview', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ...body, productId: Number(form!.dataset.product), store: store.value }),
+      });
+      if (res.status === 401) throw new Error('La sesión venció: volvé a entrar.');
+      return res.json();
+    }
+
+    async function doPreview() {
+      preview.replaceChildren(line('Consultando la tienda…', 'text-stone-500'));
+      try {
+        const r = await call({ ref: ref.value });
+        if (!r.ok) return preview.replaceChildren(line(r.message, 'text-red-700'));
+        ref.value = r.ref;
+        pageUrl.value = r.url ?? '';
+        const parts = [line(r.name ?? '(sin nombre)', 'font-medium'), line(`${formatCents(r.priceCents, r.currency)} · ${r.stock === 'in' ? 'hay stock' : r.stock === 'out' ? 'sin stock' : 'stock desconocido'}`)];
+        if (r.eanWarning) parts.push(line(r.eanWarning, 'text-amber-700'));
+        preview.replaceChildren(...parts);
+      } catch (err) {
+        preview.replaceChildren(line((err as Error).message || 'No se pudo consultar', 'text-red-700'));
+      }
+    }
+
+    async function doSearch() {
+      results.replaceChildren(line('Buscando…', 'text-stone-500'));
+      try {
+        const r = await call({ search: $<HTMLInputElement>('input[name=q]').value });
+        if (!r.ok) return results.replaceChildren(line(r.message, 'text-red-700'));
+        if (!r.hits.length) return results.replaceChildren(line('Sin resultados.', 'text-stone-500'));
+        results.replaceChildren(
+          ...r.hits.map((h: { id: number; name: string; priceCents: number | null; currency: 'UYU' | 'USD'; inStock: boolean | null }) => {
+            const li = document.createElement('li');
+            li.className = 'flex items-center justify-between gap-2 py-1.5';
+            li.append(line(`${h.name}${h.priceCents != null ? ' · ' + formatCents(h.priceCents, h.currency) : ''}${h.inStock === false ? ' · sin stock' : ''}`));
+            const use = document.createElement('button');
+            use.type = 'button';
+            use.textContent = 'Usar';
+            use.className = 'rounded-md border border-stone-300 px-2 py-0.5 hover:bg-stone-50';
+            use.addEventListener('click', () => {
+              ref.value = String(h.id);
+              doPreview();
+            });
+            li.append(use);
+            return li;
+          }),
+        );
+      } catch (err) {
+        results.replaceChildren(line((err as Error).message || 'No se pudo buscar', 'text-red-700'));
+      }
+    }
+
+    $<HTMLButtonElement>('[data-do-preview]').addEventListener('click', doPreview);
+    $<HTMLButtonElement>('[data-do-search]').addEventListener('click', doSearch);
+  }
+</script>

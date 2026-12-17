@@ -7,3 +7,6 @@ dist/
 spike/out/
 spike/basket/*
 !spike/basket/basket.json
+/e2e/.tmp
+/test-results
+/playwright-report

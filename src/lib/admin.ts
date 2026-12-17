@@ -1,0 +1,196 @@
+import { and, eq } from 'drizzle-orm';
+import { z } from 'zod';
+import type { Db } from '../db';
+import { listings, products } from '../db/schema';
+import { normalizeGtin } from './gtin';
+import { minorUnitsToCents, parseUyPrice } from './money';
+import type { PoliteClient } from './polite-client';
+import { checkListing, isStoreId, listingUrl, safePageUrl, STORES, type StoreId } from './stores';
+import { wooSearchUrl } from './adapters/woocommerce';
+import type { CheckResult } from './types';
+
+/** Shown to the owner as is (Spanish). */
+export class InputError extends Error {}
+
+/** "198", "109,90", "$ 1.250" → cents. Dots only as thousands separators (no "109.90"). */
+export function parseOwnPrice(raw: string): number | null {
+  const t = raw.trim();
+  if (!t) return null;
+  if (!/^(\$\s*)?(\d{1,3}(\.\d{3})+|\d+)(,\d{1,2})?$/.test(t)) throw new InputError('Precio inválido: escribilo como 198 o 109,90');
+  try {
+    return parseUyPrice(t).cents;
+  } catch {
+    throw new InputError('Precio fuera de rango');
+  }
+}
+
+/**
+ * What the owner types for a store → the listing ref (see stores.ts):
+ * - Disco/Devoto/Geant: the product link from that store (or "slug/id")
+ * - El Dorado: the barcode (empty = the product's own barcode)
+ * - El Revoltijo: the product id (found with "Buscar")
+ */
+export function parseRefInput(store: StoreId, raw: string, productEan: string | null = null): string {
+  const s = STORES[store];
+  let ref = raw.trim();
+  if (s.adapter === 'jsonld') {
+    if (/^https?:\/\//i.test(ref)) {
+      let u: URL;
+      try {
+        u = new URL(ref);
+      } catch {
+        throw new InputError('Link inválido');
+      }
+      if (u.host !== new URL(s.origin).host) throw new InputError(`Ese link no es de ${s.name}`);
+      const m = /^\/product\/(.+?)\/?$/.exec(u.pathname);
+      if (!m) throw new InputError(`Pegá el link de un producto de ${s.name} (…/product/…)`);
+      try {
+        ref = decodeURIComponent(m[1]);
+      } catch {
+        throw new InputError('Link inválido');
+      }
+    }
+  } else if (s.adapter === 'vtex') {
+    const ean = normalizeGtin(ref || productEan || '');
+    if (!ean) throw new InputError('Código de barras inválido');
+    ref = ean;
+  } else if (!/^\d+$/.test(ref)) {
+    throw new InputError('Escribí el número de producto (usá Buscar)');
+  }
+  try {
+    listingUrl(store, ref);
+  } catch {
+    throw new InputError(`No reconozco ese producto de ${s.name}`);
+  }
+  return ref;
+}
+
+const ProductInput = z.object({
+  name: z.string().trim().min(2, 'Nombre muy corto').max(120, 'Nombre muy largo'),
+  ean: z.string().trim().max(20),
+  myPrice: z.string().max(20),
+});
+
+export function parseProductForm(form: FormData) {
+  const p = ProductInput.safeParse({ name: form.get('name') ?? '', ean: form.get('ean') ?? '', myPrice: form.get('myPrice') ?? '' });
+  if (!p.success) throw new InputError(p.error.issues[0]?.message ?? 'Datos inválidos');
+  const ean = p.data.ean ? normalizeGtin(p.data.ean) : null;
+  if (p.data.ean && !ean) throw new InputError('Código de barras inválido');
+  return { name: p.data.name, ean, myPriceCents: parseOwnPrice(p.data.myPrice) };
+}
+
+const isUnique = (e: unknown) => /UNIQUE constraint failed/i.test(String((e as Error)?.message) + String((e as { cause?: Error })?.cause?.message));
+
+export async function createProduct(db: Db, form: FormData): Promise<number> {
+  const data = parseProductForm(form);
+  try {
+    const [row] = await db.insert(products).values(data).returning({ id: products.id });
+    return row.id;
+  } catch (e) {
+    if (isUnique(e)) throw new InputError('Ya hay un producto con ese código de barras');
+    throw e;
+  }
+}
+
+export async function updateProduct(db: Db, id: number, form: FormData): Promise<void> {
+  const data = parseProductForm(form);
+  try {
+    await db.update(products).set(data).where(eq(products.id, id));
+  } catch (e) {
+    if (isUnique(e)) throw new InputError('Ya hay un producto con ese código de barras');
+    throw e;
+  }
+}
+
+export async function deleteProduct(db: Db, id: number): Promise<void> {
+  await db.delete(products).where(eq(products.id, id)); // listings/checks/alerts cascade
+}
+
+export async function addListing(db: Db, productId: number, form: FormData): Promise<void> {
+  const store = String(form.get('store') ?? '');
+  if (!isStoreId(store)) throw new InputError('Elegí una tienda');
+  const [product] = await db.select().from(products).where(eq(products.id, productId));
+  if (!product) throw new InputError('Ese producto ya no existe');
+  const ref = parseRefInput(store, String(form.get('ref') ?? ''), product.ean);
+  const pageUrl = safePageUrl(store, String(form.get('pageUrl') ?? '')); // from the preview; only the store's own https links
+  try {
+    await db.insert(listings).values({ productId, store, ref, pageUrl });
+  } catch (e) {
+    if (isUnique(e)) throw new InputError(`Ese producto ya tiene ${STORES[store].name}, o ese artículo ya está en otro producto`);
+    throw e;
+  }
+}
+
+export async function setListingActive(db: Db, productId: number, listingId: number, active: boolean): Promise<void> {
+  await db.update(listings).set({ active }).where(and(eq(listings.id, listingId), eq(listings.productId, productId)));
+}
+
+export async function deleteListing(db: Db, productId: number, listingId: number): Promise<void> {
+  await db.delete(listings).where(and(eq(listings.id, listingId), eq(listings.productId, productId)));
+}
+
+// --- Preview (admin only: makes requests to the store from our server) ---
+
+export type Preview =
+  | { ok: true; ref: string; priceCents: number; currency: string; stock: string; name: string | null; url: string | null; gtin: string | null }
+  | { ok: false; ref: string | null; message: string };
+
+export async function previewListing(client: PoliteClient, store: StoreId, raw: string, productEan: string | null): Promise<Preview> {
+  let ref: string;
+  try {
+    ref = parseRefInput(store, raw, productEan);
+  } catch (e) {
+    return { ok: false, ref: null, message: (e as Error).message };
+  }
+  const r: CheckResult = await checkListing(client, store, ref);
+  if (!r.ok) return { ok: false, ref, message: `No se pudo leer: ${r.error}${r.detail ? ` (${r.detail.slice(0, 120)})` : ''}` };
+  return {
+    ok: true,
+    ref,
+    priceCents: r.priceCents,
+    currency: r.currency,
+    stock: r.stock,
+    name: r.name ?? null,
+    url: safePageUrl(store, r.url) ?? (STORES[store].adapter === 'jsonld' ? `${STORES[store].origin}/product/${ref}` : null),
+    gtin: r.gtin ?? null,
+  };
+}
+
+const WooHit = z.object({
+  id: z.number(),
+  name: z.string(),
+  permalink: z.string().optional(),
+  is_in_stock: z.boolean().optional(),
+  prices: z.object({ price: z.string(), currency_code: z.string().optional(), currency_minor_unit: z.number() }),
+});
+
+export type SearchHit = { id: number; name: string; priceCents: number | null; currency: 'UYU' | 'USD'; inStock: boolean | null };
+
+/** Name search, for stores without barcodes (El Revoltijo). */
+export async function searchStore(client: PoliteClient, store: StoreId, term: string): Promise<SearchHit[]> {
+  const s = STORES[store];
+  if (s.adapter !== 'woocommerce') throw new InputError(`${s.name} no tiene búsqueda: usá el link o el código de barras`);
+  const q = term.trim().slice(0, 60);
+  if (q.length < 3) throw new InputError('Escribí al menos 3 letras');
+  const res = await client.get(wooSearchUrl(s.origin, q), 'application/json');
+  if (!res.ok) throw new InputError(`La búsqueda falló: ${res.error}`);
+  let json: unknown;
+  try {
+    json = JSON.parse(res.body);
+  } catch {
+    throw new InputError('Respuesta inesperada de la tienda');
+  }
+  if (!Array.isArray(json)) throw new InputError('Respuesta inesperada de la tienda');
+  return json.flatMap((raw): SearchHit[] => {
+    const p = WooHit.safeParse(raw);
+    if (!p.success) return [];
+    let priceCents: number | null = null;
+    try {
+      priceCents = minorUnitsToCents(p.data.prices.price, p.data.prices.currency_minor_unit);
+    } catch {
+      /* no usable price: still listed */
+    }
+    const currency = p.data.prices.currency_code === 'USD' ? 'USD' : 'UYU';
+    return [{ id: p.data.id, name: p.data.name.slice(0, 120), priceCents, currency, inStock: p.data.is_in_stock ?? null }];
+  });
+}

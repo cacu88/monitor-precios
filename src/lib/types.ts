@@ -9,6 +9,7 @@ export type Extracted = {
   stock: Stock;
   name?: string;
   gtin?: string | null;
+  url?: string; // product page for people, when the response has one (unvalidated: see safePageUrl)
 };
 
 export type ErrorKind =

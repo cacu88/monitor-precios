@@ -6,7 +6,7 @@ import { ParseError, type Extracted } from '../types';
 const Offer = z.object({ Price: z.number(), AvailableQuantity: z.number() });
 const Seller = z.object({ sellerId: z.string(), sellerDefault: z.boolean().optional(), commertialOffer: Offer });
 const Item = z.object({ itemId: z.string(), ean: z.string().nullish(), sellers: z.array(Seller) });
-const Product = z.object({ productName: z.string(), items: z.array(Item) });
+const Product = z.object({ productName: z.string(), link: z.string().nullish(), items: z.array(Item) });
 const SearchResponse = z.array(Product);
 
 /** Public catalog search URL for one barcode (encodes spaces as %20: '+' gives HTTP 400). */
@@ -29,7 +29,7 @@ export function parseVtexSearch(json: unknown, ean: string): Extracted {
   for (const product of parsed.data) {
     for (const item of product.items) {
       if (normalizeGtin(item.ean) !== target) continue;
-      const base = { currency: 'UYU' as const, name: product.productName, gtin: target };
+      const base = { currency: 'UYU' as const, name: product.productName, gtin: target, url: product.link ?? undefined };
       const sellers = [...item.sellers].sort((a, b) => Number(Boolean(b.sellerDefault)) - Number(Boolean(a.sellerDefault)));
       const selling = sellers.find((s) => s.commertialOffer.AvailableQuantity > 0 && s.commertialOffer.Price > 0);
       if (selling) return { ...base, priceCents: decimalToCents(selling.commertialOffer.Price), stock: 'in' };

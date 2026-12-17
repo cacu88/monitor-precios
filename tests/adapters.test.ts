@@ -65,7 +65,13 @@ describe('vtex (El Dorado)', () => {
     const json = JSON.parse(await fixture('eldorado-search.json'));
     expect(parseVtexSearch(json, '7730114000148')).toEqual({
       priceCents: 29300, currency: 'UYU', stock: 'in', name: 'Arroz Blue Patna 5Kg', gtin: '7730114000148',
+      url: 'https://www.eldorado.com.uy/arroz-blue-patna-5kg/p',
     });
+  });
+  test('a null product link does not break parsing', async () => {
+    const json = JSON.parse(await fixture('eldorado-search.json'));
+    json[0].link = null;
+    expect(parseVtexSearch(json, '7730114000148')).toMatchObject({ priceCents: 29300, url: undefined });
   });
   const offer = (Price: number, AvailableQuantity: number) => ({ Price, ListPrice: Price, AvailableQuantity });
   const multi = [{
@@ -117,9 +123,14 @@ describe('woocommerce (El Revoltijo)', () => {
     const json = JSON.parse(await fixture('revoltijo-search.json'));
     expect(parseWooProduct(json, 23407)).toEqual({
       priceCents: 2800, currency: 'UYU', stock: 'in', name: 'ARROZ COOPAR BLUE PATNA 1/2 KG.', gtin: null,
+      url: 'https://www.elrevoltijo.com.uy/producto/arroz-coopar-blue-patna-1-2-kg/',
     });
     expect(parseWooProduct(json[0], 23407).priceCents).toBe(2800);
     expect(() => parseWooProduct(json, 1)).toThrow(/not in response/);
+  });
+  test('a null permalink does not break parsing', () => {
+    const p = { id: 5, name: 'X', is_in_stock: true, permalink: null, prices: { price: '4700', currency_code: 'UYU', currency_minor_unit: 2 } };
+    expect(parseWooProduct(p, 5)).toMatchObject({ priceCents: 4700, url: undefined });
   });
   test('out of stock and bad shapes', () => {
     const p = { id: 5, name: 'X', is_in_stock: false, prices: { price: '4700', currency_code: 'UYU', currency_minor_unit: 2 } };

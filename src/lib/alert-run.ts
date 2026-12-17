@@ -6,6 +6,9 @@ import { formatCents } from './money';
 import { escapeHtml, MAX_MESSAGE } from './telegram';
 import { isStoreId, STORES } from './stores';
 import type { Currency } from './types';
+import { minusDays } from './dates';
+
+export { minusDays };
 
 export const ALERT_DEFAULTS = { dropPct: 10, failingDays: 3, historyDays: 60, resendDays: 7 };
 
@@ -19,12 +22,6 @@ export type PendingAlert = Alert & {
 };
 
 export type QueuedAlert = PendingAlert & { id: number; checkedOn: string };
-
-export function minusDays(day: string, n: number): string {
-  const d = new Date(day + 'T12:00:00Z');
-  d.setUTCDate(d.getUTCDate() - n);
-  return d.toISOString().slice(0, 10);
-}
 
 /** Alerts for listings checked on `checkedOn` (pure rules in alerts.ts applied to each history). */
 export async function computeAlerts(db: Db, checkedOn: string, cfg = ALERT_DEFAULTS): Promise<PendingAlert[]> {
