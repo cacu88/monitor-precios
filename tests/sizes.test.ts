@@ -35,6 +35,15 @@ describe('parseSize', () => {
     expect(size('ATUN AL NATURAL 170 G PESO ESCURRIDO 120 G')).toBe('170 g'); // nor the drained weight
     expect(size('Atún 170 g P. Esc. 120 g')).toBe('170 g');
     expect(size('Fideos 3 minutos 500 g')).toBe('500 g');
+    expect(size('ATUN A/NATURAL RIO DE LA PLATA 170/120 GRS. (CELESTE)')).toBe('170 g'); // net/drained
+    expect(size('ARVEJAS C. DORADA 380/400 GRS. C/ABRE FACIL (011)')).toBe('380 g');
+    expect(size('Manteca 3/4 kg')).toBe('750 g'); // a real fraction stays one
+    expect(size('JABON DE TOCADOR KENIA 90 GRS. 3 UN. VARIEDAD (171)')).toBe('270 g');
+    expect(size('Pack x3 jabón de tocador PALMOLIVE almendra y lano 90 g')).toBe('270 g');
+    expect(size('pack-x-6-jabon-de-tocador-rexona-sensible-120-g')).toBe('720 g');
+    expect(size('GALLETITA DUKITA AL AGUA PACK 345 GRS. (3 X 115 GRS.) (GA1)')).toBe('345 g');
+    expect(size('GALLETITA M. CUBANO CRACKER AL AGUA 330 GRS. (PACK X 3)')).toBe('330 g');
+    expect(size('PAPEL HIGIENICO NOBLE 4 UN. 30 M. (951/1160)')).toBe('4 u');
     expect(parseSize('Galletitas')).toBeNull();
     expect(parseSize('TE 20 SOBRES/1,5 GRS.')).toBeNull(); // per-sachet weight: don't guess
   });
@@ -101,8 +110,14 @@ describe('type (kind): compare across brands', () => {
     expect(guessKind('Café Chaná molido 250 g')).toBe('Café');
     expect(guessKind('ARROZ COOPAR GREEN CHEF 1 KG.')).toBe('Arroz');
     expect(guessKind('500 g')).toBe('');
-    expect(kindOf({ name: 'Dulce de leche Conaprole 500 g', kind: null })).toBe('Dulce');
-    expect(kindOf({ name: 'Dulce de leche Conaprole 500 g', kind: ' Dulce de leche ' })).toBe('Dulce de leche');
+    expect(guessKind('Pulpa de tomate Conaprole 1030 g')).toBe('Pulpa de tomate');
+    expect(guessKind('PURE DE PAPAS PURITAS 125 GRS.')).toBe('Pure de papas'); // as written
+    expect(guessKind('Galletitas al agua Famosa 140 g')).toBe('Galletitas al agua');
+    expect(guessKind('Papel higiénico Higienol texturado 4 un.')).toBe('Papel higiénico');
+    expect(guessKind('Dulce de membrillo Los Nietitos 400 g')).toBe('Dulce de membrillo');
+    expect(guessKind('Atún en trozos al natural Coqueiro 170 g')).toBe('Atún'); // not "Atún en trozos": one group with the lomitos
+    expect(kindOf({ name: 'Mermelada Los Nietitos 500 g', kind: null })).toBe('Mermelada');
+    expect(kindOf({ name: 'Dulce de leche Conaprole 500 g', kind: ' Dulces ' })).toBe('Dulces');
   });
   test('cheapest per kg among all the fideos, any brand; type matched without case/accents', () => {
     const u = (n: string, cents: number) => unitPrice(cents, parseSize(n));

@@ -17,6 +17,9 @@ const NUM = String.raw`(\d+\s+\d+\/\d+|\d+\/\d+|\d{1,3}(?:\.\d{3})+(?![\d,])|\d+
 const UNIT = String.raw`(kgs?|kilos?|grs?|gramos|g|lts?|litros?|l|ml|cc|cm3|unid|unidades|un|u)`;
 const PACK = new RegExp(String.raw`(?:^|[^\p{L}\d])(\d+)\s*x\s*${NUM}\s*${UNIT}(?![\p{L}\d])`, 'iu');
 const PACK_AFTER = new RegExp(String.raw`(?:^|[^\p{L}\d.,/])${NUM}\s*${UNIT}\.?\s*x\s*(\d+)(?![\p{L}\d])`, 'iu'); // "1,5 L x 6", "90 GRS. X 3 UN."
+const WEIGHT = String.raw`(kgs?|kilos?|grs?|gramos|g|lts?|litros?|l|ml|cc|cm3)`;
+const PACK_UNITS = new RegExp(String.raw`(?:^|[^\p{L}\d.,/])${NUM}\s*${WEIGHT}\.?\s*(\d+)\s*(?:unidades|unid|un|u)\.?(?![\p{L}\d])`, 'iu'); // "90 GRS. 3 UN."
+const PACK_WORD = /(?:^|[^\p{L}])pack\s*(?:x|de)\s*(\d+)(?![\p{L}\d])/iu; // "Pack x3 jabón … 90 g"
 const SINGLE = new RegExp(String.raw`(?:^|[^\p{L}\d.,/])${NUM}\s*${UNIT}(?![\p{L}\d])`, 'giu');
 
 /**
@@ -30,7 +33,8 @@ function toNumber(raw: string, big: boolean): number {
   if (/^\d{1,3}(?:\.\d{3})+$/.test(raw)) return Number(raw.replaceAll('.', ''));
   if (raw.includes('/')) {
     const [a, b] = raw.split('/').map(Number);
-    return b ? a / b : NaN;
+    // "1/2 kg" is half a kilo, but "170/120 GRS." is the net weight and then the drained one.
+    return b > 10 ? a : b ? a / b : NaN;
   }
   return Number(raw.replace(',', '.'));
 }
@@ -44,7 +48,7 @@ const DRAINED = new RegExp(String.raw`(?<!\p{L})(peso\s+)?(escurrido|esc\.?|p\.\
 export function parseSize(name: string): Size | null {
   const text = name.normalize('NFD').replace(/\p{M}/gu, '').replace(/[-_]/g, ' ').replace(DRAINED, ' ').replace(BONUS, ' ');
   const pack = PACK.exec(text);
-  const after = pack ? null : PACK_AFTER.exec(text);
+  const after = pack ? null : (PACK_AFTER.exec(text) ?? PACK_UNITS.exec(text));
   const [count, num, unitText] = pack ? [pack[1], pack[2], pack[3]] : after ? [after[3], after[1], after[2]] : [];
   if (count && num && unitText) {
     const [unit, factor] = UNITS[unitText.toLowerCase()];
@@ -53,11 +57,15 @@ export function parseSize(name: string): Size | null {
   }
   // The last size in the name wins ("Fideos 3 minutos 500 g" → 500 g).
   let found: Size | null = null;
+  let at = -1;
   for (const m of text.matchAll(SINGLE)) {
     const [unit, factor] = UNITS[m[2].toLowerCase()];
     const amount = toNumber(m[1], factor === 1000) * factor;
-    if (Number.isFinite(amount) && amount > 0) found = { amount: Math.round(amount * 100) / 100, unit };
+    if (Number.isFinite(amount) && amount > 0) [found, at] = [{ amount: Math.round(amount * 100) / 100, unit }, m.index];
   }
+  // Only a pack named before the size: "330 GRS. (PACK X 3)" is the whole pack already.
+  const word = found && PACK_WORD.exec(text);
+  if (word && found && word.index < at) found = { amount: Math.round(found.amount * Number(word[1]) * 100) / 100, unit: found.unit };
   return found;
 }
 
@@ -138,14 +146,24 @@ function cheapestPerGroup<T extends { id: number; unit: UnitPrice | null; curren
   return best;
 }
 
-/** "Fideos Las Acacias spaghetti 500 g" → "Fideos": the suggestion for a product's type. */
+/**
+ * "Fideos Las Acacias spaghetti 500 g" → "Fideos": the suggestion for a product's type.
+ * "Pulpa de tomate …", "Galletitas al agua …" and "Papel higiénico …" keep the words that say what it is.
+ */
 export function guessKind(name: string): string {
   const w = nameWords(name)[0] ?? '';
   if (!w) return '';
+  const words = name.split(/[^\p{L}\d]+/u).filter(Boolean);
+  const fold = (x: string) => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   // The word as written (keeps "Café"), found by its folded form.
-  const original = name.split(/[^\p{L}\d]+/u).find((x) => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase() === w) ?? w;
-  return original.charAt(0).toUpperCase() + original.slice(1).toLowerCase();
+  const i = Math.max(0, words.findIndex((x) => fold(x) === w));
+  const next = words.slice(i + 1, i + 3).map((x) => x.toLowerCase());
+  const kept = ['de', 'al'].includes(next[0]) && next[1] && /^\p{L}+$/u.test(next[1]) ? [words[i], ...next]
+    : TWO_WORD.has(w) && next[0] && /^\p{L}+$/u.test(next[0]) ? [words[i], next[0]] : [words[i]];
+  const text = kept.join(' ');
+  return text.charAt(0).toUpperCase() + text.slice(1).toLowerCase();
 }
+const TWO_WORD = new Set(['papel']); // "Papel higiénico", "Papel de cocina"
 
 /** The type used to compare: the one set in the admin, else the guess from the name. */
 export function kindOf(p: { name: string; kind?: string | null }): string {

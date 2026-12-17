@@ -30,6 +30,15 @@ const lowest = (r: (typeof rows)[number]) => {
   const ps = r.listings.filter((l) => l.comparable).map((l) => l.lastOk!.priceCents!);
   return ps.length ? Math.min(...ps) : null;
 };
+// Grouped by type ("Arroz", "Pulpa de tomate"): the brands of one thing next to each other.
+const fold = (k: string) => k.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+const byKind = new Map<string, { title: string; rows: typeof rows }>();
+for (const r of rows) {
+  const title = kindOf(r.product) || 'Otros';
+  const g = byKind.get(fold(title)) ?? byKind.set(fold(title), { title, rows: [] }).get(fold(title))!;
+  g.rows.push(r);
+}
+const groups = [...byKind.values()].sort((a, b) => fold(a.title).localeCompare(fold(b.title), 'es'));
 const tone = { good: 'text-emerald-700', bad: 'text-red-700', neutral: 'text-stone-500' };
 // The example alert is built by the same code that sends the real ones (names are HTML-escaped there).
 const example = buildMessages(today, sampleAlerts(today))[0].text;
@@ -67,8 +76,12 @@ const steps = [
             ))}
           </tr>
         </thead>
-        <tbody class="divide-y divide-stone-100">
-          {rows.map((r) => {
+        {groups.map((g) => (
+        <tbody class="divide-y divide-stone-100 border-t border-stone-200" data-testid="kind-group">
+          <tr class="bg-stone-50">
+            <th colspan={cols.length + 1} class="px-3 pb-1 pt-3 text-left text-sm font-semibold text-stone-800"><span class="sticky left-3">{g.title} <span class="font-normal text-stone-400">· {g.rows.length}</span></span></th>
+          </tr>
+          {g.rows.map((r) => {
             const v = verdictText(r);
             const low = lowest(r);
             const by = new Map(r.listings.map((l) => [l.listing.store, l]));
@@ -101,6 +114,7 @@ const steps = [
             );
           })}
         </tbody>
+        ))}
       </table>
     </div>
   )}

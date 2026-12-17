@@ -211,3 +211,10 @@ z-index: a crossed-out row is translucent (stacking context) and covered it.
 ## 2026-12-17 — Where to shop, and every store side by side
 - List: each group reads "Comprar en <store>" with its subtotal, and a line under the title says which stores to go to.
 - Productos: one column per store (all of them, not only mine), the lowest comparable price marked ✓; old prices, other sizes, out of stock and errors are labeled in the cell. "Mi tienda" marks the visitor's picks. The sparkline column went away (it is on each product's page).
+
+## 2026-12-17 — Other brands to compare
+- `prod:load-products <file> --append`: adds only products whose name isn't there yet, leaves the shopping list alone. `backups/otras-marcas.json` (not in git): 24 other brands for the owner's list (Los Sorchantes, Colonial, Coqueiro, Blue Patna, Noble, Palmolive…).
+- Sizes: "170/120 GRS." is net/drained weight (a fraction only with a denominator ≤ 10), "90 GRS. 3 UN." and "Pack x3 … 90 g" are 270 g; "330 GRS. (PACK X 3)" stays 330 g.
+
+## 2026-12-17 — Productos grouped by type
+- The table is split by type (kindOf: the one set in the admin, else the guess). The guess keeps "X de Y" / "X al Y" ("Pulpa de tomate", "Galletitas al agua") and "Papel higiénico"; types group without case/accents.

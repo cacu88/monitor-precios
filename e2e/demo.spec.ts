@@ -14,6 +14,8 @@ test('the public dashboard loads and a product shows its chart', async ({ page }
   await expect(yerba.getByTestId('unit-price')).toHaveText('$ 195/kg en El Dorado');
   await expect(yerba.locator('[data-cheapest]')).toHaveAttribute('data-store', 'eldorado'); // one column per store
   await expect(rows.filter({ hasText: 'Arroz Blue Patna 1 kg' })).toContainText('⚠ error');
+  const arroz = page.getByTestId('kind-group').filter({ hasText: 'Arroz · ' });
+  await expect(arroz.getByTestId('product-row')).toHaveCount(3); // the 2 seeded presentations + the one admin.spec creates
 
   await yerba.getByRole('link', { name: 'Yerba Canarias 1 kg' }).click();
   await expect(page.getByRole('heading', { name: 'Yerba Canarias 1 kg' })).toBeVisible();
