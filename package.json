@@ -17,6 +17,7 @@
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "bun scripts/seed.ts",
     "scrape": "bun scripts/scrape.ts",
+    "catalog": "bun scripts/catalog.ts",
     "prod:migrate": "node --env-file=.env.production.local node_modules/drizzle-kit/bin.cjs migrate",
     "prod:seed": "bun --env-file=.env.production.local scripts/seed.ts",
     "prod:scrape": "bash scripts/local-scrape.sh",

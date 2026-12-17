@@ -13,6 +13,7 @@ import { addListing, createProduct, InputError, parseOwnPrice, parseRefInput, pr
 import { createSession, isValidSession, loginSucceeded, MAX_FAILURES, passwordMatches, startLoginAttempt, adminPassword } from '../src/lib/auth';
 import { PoliteClient, type FetchLike } from '../src/lib/polite-client';
 import { safePageUrl } from '../src/lib/stores';
+import { saveCatalog } from '../src/lib/catalog';
 
 const fixture = (name: string) => Bun.file(new URL(`../fixtures/${name}`, import.meta.url)).text();
 
@@ -110,15 +111,46 @@ describe('preview and search (fake stores, no network)', () => {
 
   test('preview: bad input and store errors become messages', async () => {
     expect(await previewListing(client('x'), 'revoltijo', 'yerba', null)).toMatchObject({ ok: false, ref: null });
-    expect(await previewListing(client('', 404), 'revoltijo', '1', null)).toMatchObject({ ok: false, message: expect.stringContaining('not_found') });
+    expect(await previewListing(client('', 404), 'revoltijo', '1', null)).toMatchObject({ ok: false, message: 'El Revoltijo no tiene ese producto.' });
+    expect(await previewListing(client('', 403), 'disco', 'a/1', null)).toMatchObject({ ok: false, message: expect.stringContaining('Podés agregarla igual') });
   });
 
-  test('search lists hits, skips malformed ones, rejects stores without search', async () => {
-    const hits = await searchStore(client(await fixture('revoltijo-search.json')), 'revoltijo', 'arroz');
-    expect(hits.find((h) => h.id === 23407)).toMatchObject({ priceCents: 2800, inStock: true });
-    expect(await searchStore(client(JSON.stringify([{ id: 'x' }])), 'revoltijo', 'arroz')).toEqual([]);
-    await expect(searchStore(client('[]'), 'disco', 'arroz')).rejects.toThrow(InputError);
-    await expect(searchStore(client('[]'), 'revoltijo', 'ar')).rejects.toThrow(/3 letras/);
+  test('El Revoltijo search: ids, malformed hits skipped, short terms rejected', async () => {
+    const hits = await searchStore(client(await fixture('revoltijo-search.json')), db, 'revoltijo', 'arroz');
+    expect(hits.find((h) => h.ref === '23407')).toMatchObject({ priceCents: 2800, inStock: true });
+    expect(await searchStore(client(JSON.stringify([{ id: 'x' }])), db, 'revoltijo', 'arroz')).toEqual([]);
+    await expect(searchStore(client('[]'), db, 'revoltijo', 'ar')).rejects.toThrow(/3 letras/);
+  });
+
+  test('El Dorado search returns barcodes as refs, with price and stock', async () => {
+    const hits = await searchStore(client(await fixture('eldorado-text-search.json')), db, 'eldorado', 'arroz green chef');
+    expect(hits.find((h) => h.ref === '7730114400016')).toMatchObject({ name: 'Arroz Green Chef 1 Kg', priceCents: 6700, inStock: true, note: 'código 7730114400016' });
+    await expect(searchStore(client('', 403), db, 'eldorado', 'arroz')).rejects.toThrow(/no responde a este servidor/);
+  });
+
+  test('Disco search uses our catalog copy and never calls the store', async () => {
+    let calls = 0;
+    const spy = new PoliteClient({ fetch: async () => (calls++, new Response('', { status: 500 })), minDelayMs: 0 });
+    await expect(searchStore(spy, db, 'disco', 'arroz')).rejects.toThrow(/todavía no se cargó/);
+    await saveCatalog(db, { disco: new Set(['arroz-patna-green-chef-1-kg/521120']), devoto: new Set(['arroz-patna-green-chef-1-kg/521120']), geant: new Set() }, '2026-12-17');
+    const hits = await searchStore(spy, db, 'disco', 'Arroz chef 1kg');
+    expect(hits).toEqual([{ ref: 'arroz-patna-green-chef-1-kg/521120', name: 'Arroz patna green chef 1 kg', priceCents: null, currency: 'UYU', inStock: null, note: 'también en Devoto' }]);
+    expect(await searchStore(spy, db, 'geant', 'arroz chef')).toEqual([]); // not listed by Geant
+    expect(calls).toBe(0);
+  });
+
+  test('adding a store fills a missing product barcode from the preview, never overwrites', async () => {
+    const id = await createProduct(db, form({ name: 'Arroz Green Chef 1 kg', ean: '', myPrice: '54' }));
+    await addListing(db, id, form({ store: 'disco', ref: 'arroz-patna-green-chef-1-kg/521120', gtin: '07730114400016' }));
+    const [p] = await db.select().from(products).where(eq(products.id, id));
+    expect(p.ean).toBe('7730114400016');
+    await addListing(db, id, form({ store: 'devoto', ref: 'arroz-patna-green-chef-1-kg/521120', gtin: '7730241003654' }));
+    const [again] = await db.select().from(products).where(eq(products.id, id));
+    expect(again.ean).toBe('7730114400016');
+    const other = await createProduct(db, form({ name: 'Otro', ean: '', myPrice: '' }));
+    await addListing(db, other, form({ store: 'geant', ref: 'x/1', gtin: '7730114400016' })); // barcode taken: listing still added
+    const [o] = await db.select().from(products).where(eq(products.id, other));
+    expect(o.ean).toBeNull();
   });
 });
 

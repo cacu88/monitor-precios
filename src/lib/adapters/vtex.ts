@@ -42,3 +42,36 @@ export function parseVtexSearch(json: unknown, ean: string): Extracted {
   if (foundUnpriced) throw new ParseError('SKU found but unavailable and without price');
   throw new ParseError(`EAN ${ean} not in response`);
 }
+
+/** Public catalog search by name (robots.txt only disallows /busca/*, not /api). */
+export function vtexTextSearchUrl(origin: string, term: string): string {
+  return `${origin}/api/catalog_system/pub/products/search?ft=${encodeURIComponent(term)}&_from=0&_to=14`;
+}
+
+export type VtexHit = { ean: string; name: string; priceCents: number | null; inStock: boolean };
+
+/** One hit per SKU with a valid barcode (the barcode is the listing ref for VTEX stores). */
+export function parseVtexHits(json: unknown): VtexHit[] {
+  const parsed = SearchResponse.safeParse(json);
+  if (!parsed.success) throw new ParseError('unexpected VTEX response shape');
+  const hits: VtexHit[] = [];
+  const seen = new Set<string>();
+  for (const product of parsed.data) {
+    for (const item of product.items) {
+      const ean = normalizeGtin(item.ean);
+      if (!ean || seen.has(ean)) continue;
+      seen.add(ean);
+      const sellers = [...item.sellers].sort((a, b) => Number(Boolean(b.sellerDefault)) - Number(Boolean(a.sellerDefault)));
+      const priced = sellers.find((s) => s.commertialOffer.Price > 0);
+      let priceCents: number | null = null;
+      try {
+        priceCents = priced ? decimalToCents(priced.commertialOffer.Price) : null;
+      } catch {
+        /* listed without a usable price */
+      }
+      const inStock = sellers.some((s) => s.commertialOffer.AvailableQuantity > 0 && s.commertialOffer.Price > 0);
+      hits.push({ ean, name: product.productName.slice(0, 120), priceCents, inStock });
+    }
+  }
+  return hits;
+}

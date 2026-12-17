@@ -17,6 +17,9 @@ Read PLAN.md (what/why/stages) and spike/FINDINGS.md (store evidence) first.
 - Local dev: `bun run dev` (Bun loads `.env.local` into process.env; plain `astro dev` doesn't).
   Admin needs `ADMIN_PASSWORD` (12+ chars); without it /admin stays disabled.
 - Server code reads secrets from `process.env` at request time, never `import.meta.env`.
+- Name search: Disco group from the `catalog` table (weekly `.github/workflows/catalog.yml`,
+  `bun run catalog`, sitemaps up to 15 MB via `get(..., { maxBytes })`); El Dorado via VTEX `ft`
+  search; El Revoltijo via Woo Store API.
 - El Revoltijo blocks datacenter IPs: CI runs with `SKIP_STORES=revoltijo`; the owner's Mac runs
   `scripts/local-scrape.sh` daily (launchd, `local:install` / `local:uninstall`, log in
   ~/Library/Logs/monitor-precios.log). Never work around a block (proxies, fake UA).

@@ -49,7 +49,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 
   if (search != null) {
     try {
-      return json({ ok: true, hits: await searchStore(client, store, search) });
+      return json({ ok: true, hits: await searchStore(client, getDb(), store, search) });
     } catch (e) {
       if (e instanceof InputError) return json({ ok: false, message: e.message });
       throw e;

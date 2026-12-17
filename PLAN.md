@@ -141,5 +141,9 @@ Dates via `todayInMontevideo()`, never `toISOString()`.
    Turso db monitor-precios (sa-east-1) migrated + seeded; repo secrets set. El Revoltijo 403s
    datacenter IPs → CI SKIP_STORES=revoltijo, owner's Mac runs scripts/local-scrape.sh at 10:00 (launchd).
 
+6. **Name search for every store** — 2026-12-17 (user couldn't add "Arroz Green Chef 1 kg" without a
+   link/barcode): catalog table (migration 0003) filled weekly from Disco/Devoto/Geant sitemaps,
+   El Dorado VTEX `ft` search, preview shows the barcode and fills the product's missing one.
+
 Later/optional: CSV export, weekly summary, suggested price, WhatsApp alerts,
 daily USD rate to compare across currencies.

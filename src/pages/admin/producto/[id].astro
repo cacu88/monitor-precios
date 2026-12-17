@@ -50,9 +50,9 @@ const free = Object.values(STORES).filter((s) => !used.has(s.id));
 const price = p.myPriceCents != null ? (p.myPriceCents / 100).toLocaleString('es-UY', { useGrouping: false, maximumFractionDigits: 2 }) : '';
 const input = 'mt-1 w-full rounded-md border border-stone-300 px-3 py-2';
 const hints: Record<string, string> = {
-  jsonld: 'Pegá el link del producto en esa tienda.',
-  vtex: 'Código de barras; vacío = el del producto.',
-  woocommerce: 'Número de producto: buscalo por nombre.',
+  jsonld: 'Buscalo por nombre arriba, o pegá el link del producto en esa tienda.',
+  vtex: 'Buscalo por nombre arriba, o dejá vacío para usar el código de barras del producto.',
+  woocommerce: 'Buscalo por nombre arriba (número de producto).',
 };
 ---
 <Base title={`${p.name} · Administrar`} admin>
@@ -92,13 +92,14 @@ const hints: Record<string, string> = {
         <h3 class="font-medium">Agregar tienda</h3>
         <input type="hidden" name="action" value="add-listing" />
         <input type="hidden" name="pageUrl" value="" />
+        <input type="hidden" name="gtin" value="" />
         <label class="block text-sm">
           <span class="text-stone-700">Tienda</span>
           <select name="store" required class={input}>
             {free.map((s) => <option value={s.id} data-adapter={s.adapter} data-hint={hints[s.adapter]}>{s.name}{s.city ? ` (${s.city})` : ''}</option>)}
           </select>
         </label>
-        <div data-search hidden class="space-y-2">
+        <div data-search class="space-y-2">
           <div class="flex gap-2">
             <input name="q" placeholder="Buscar por nombre" value={p.name} maxlength="60" class="w-full rounded-md border border-stone-300 px-3 py-2 text-sm" />
             <button type="button" data-do-search class="rounded-md border border-stone-300 px-3 text-sm hover:bg-stone-50">Buscar</button>
@@ -152,8 +153,8 @@ const hints: Record<string, string> = {
     const store = $<HTMLSelectElement>('select[name=store]');
     const ref = $<HTMLInputElement>('input[name=ref]');
     const pageUrl = $<HTMLInputElement>('input[name=pageUrl]');
+    const gtin = $<HTMLInputElement>('input[name=gtin]');
     const preview = $<HTMLDivElement>('[data-preview]');
-    const search = $<HTMLDivElement>('[data-search]');
     const results = $<HTMLUListElement>('[data-results]');
 
     const line = (text: string, cls = '') => {
@@ -165,13 +166,16 @@ const hints: Record<string, string> = {
     const sync = () => {
       const opt = store.selectedOptions[0];
       $<HTMLSpanElement>('[data-hint]').textContent = opt?.dataset.hint ?? '';
-      search.hidden = opt?.dataset.adapter !== 'woocommerce';
       preview.replaceChildren();
       results.replaceChildren();
       pageUrl.value = '';
+      gtin.value = '';
     };
     store.addEventListener('change', sync);
-    ref.addEventListener('input', () => (pageUrl.value = ''));
+    ref.addEventListener('input', () => {
+      pageUrl.value = '';
+      gtin.value = '';
+    });
     sync();
 
     async function call(body: object) {
@@ -191,7 +195,9 @@ const hints: Record<string, string> = {
         if (!r.ok) return preview.replaceChildren(line(r.message, 'text-red-700'));
         ref.value = r.ref;
         pageUrl.value = r.url ?? '';
+        gtin.value = r.gtin ?? '';
         const parts = [line(r.name ?? '(sin nombre)', 'font-medium'), line(`${formatCents(r.priceCents, r.currency)} · ${r.stock === 'in' ? 'hay stock' : r.stock === 'out' ? 'sin stock' : 'stock desconocido'}`)];
+        if (r.gtin) parts.push(line(`Código de barras: ${r.gtin}`, 'text-stone-500'));
         if (r.eanWarning) parts.push(line(r.eanWarning, 'text-amber-700'));
         preview.replaceChildren(...parts);
       } catch (err) {
@@ -206,16 +212,16 @@ const hints: Record<string, string> = {
         if (!r.ok) return results.replaceChildren(line(r.message, 'text-red-700'));
         if (!r.hits.length) return results.replaceChildren(line('Sin resultados.', 'text-stone-500'));
         results.replaceChildren(
-          ...r.hits.map((h: { id: number; name: string; priceCents: number | null; currency: 'UYU' | 'USD'; inStock: boolean | null }) => {
+          ...r.hits.map((h: { ref: string; name: string; priceCents: number | null; currency: 'UYU' | 'USD'; inStock: boolean | null; note?: string }) => {
             const li = document.createElement('li');
             li.className = 'flex items-center justify-between gap-2 py-1.5';
-            li.append(line(`${h.name}${h.priceCents != null ? ' · ' + formatCents(h.priceCents, h.currency) : ''}${h.inStock === false ? ' · sin stock' : ''}`));
+            li.append(line(`${h.name}${h.priceCents != null ? ' · ' + formatCents(h.priceCents, h.currency) : ''}${h.inStock === false ? ' · sin stock' : ''}${h.note ? ' · ' + h.note : ''}`));
             const use = document.createElement('button');
             use.type = 'button';
             use.textContent = 'Usar';
             use.className = 'rounded-md border border-stone-300 px-2 py-0.5 hover:bg-stone-50';
             use.addEventListener('click', () => {
-              ref.value = String(h.id);
+              ref.value = h.ref;
               doPreview();
             });
             li.append(use);

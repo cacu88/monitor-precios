@@ -1,0 +1,46 @@
+[
+ {
+  "productId": "7764",
+  "productName": "Arroz Green Chef Blanco 5Kg",
+  "link": "https://www.eldorado.com.uy/arroz-green-chef-blanco-5kg/p",
+  "items": [
+   {
+    "itemId": "7764",
+    "ean": "7730114000476",
+    "sellers": [
+     {
+      "sellerId": "1",
+      "sellerDefault": true,
+      "commertialOffer": {
+       "Price": 273,
+       "ListPrice": 273,
+       "AvailableQuantity": 100
+      }
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "productId": "7602",
+  "productName": "Arroz Green Chef 1 Kg",
+  "link": "https://www.eldorado.com.uy/arroz-green-chef-1-kg/p",
+  "items": [
+   {
+    "itemId": "7602",
+    "ean": "7730114400016",
+    "sellers": [
+     {
+      "sellerId": "1",
+      "sellerDefault": true,
+      "commertialOffer": {
+       "Price": 67,
+       "ListPrice": 67,
+       "AvailableQuantity": 99999
+      }
+     }
+    ]
+   }
+  ]
+ }
+]

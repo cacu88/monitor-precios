@@ -21,9 +21,15 @@ El Dorado and El Revoltijo (Salto). "My price" is a made-up shop price. Admin is
   ignored); a store failing 3 days in a row (once, not every day). Alerts go through an
   **outbox**: an alert is marked sent only after Telegram confirms the message that carried it,
   so a crash or a Telegram outage delays alerts instead of losing or duplicating them.
-- **Admin**: add a product (name, barcode, my price), then pick it in each store by pasting the
-  store link, by barcode, or by name search (El Revoltijo has no barcodes), with a **live preview**
-  of the price before saving. Pause or remove stores; edit or delete products.
+- **Admin**: add a product (name, barcode, my price), then **search it by name in each store** and
+  check a **live preview** of the price before saving (pasting the store link or the barcode also
+  works). If the product had no barcode, the one the store publishes is filled in. Pause or remove
+  stores; edit or delete products.
+- **Name search everywhere**: El Revoltijo and El Dorado through their public search APIs (El
+  Dorado's returns barcodes). Disco, Devoto and Geant have no server-side search, so a weekly job
+  copies their **public sitemaps** (~75k product URLs; the URL slug is the product name, and the
+  three chains share it) into the database, and the admin searches that copy without contacting
+  the stores.
 
 ## Scraping, politely
 
@@ -62,13 +68,15 @@ El Dorado and El Revoltijo (Salto). "My price" is a made-up shop price. Admin is
 | `src/lib/alerts.ts` / `alert-run.ts` / `telegram.ts` | Alert rules, outbox and Telegram digest |
 | `src/lib/dashboard.ts` / `chart.ts` / `queries.ts` | Dashboard numbers and SVG chart geometry |
 | `src/lib/admin.ts` / `auth.ts` | Admin input parsing, preview/search, login |
+| `src/lib/catalog.ts` / `scripts/catalog.ts` | Weekly sitemap copy for name search (Disco group) |
 | `src/pages/` | Dashboard, product page, admin, preview endpoint |
 
 ## Run it locally
 
 1. Install [Bun](https://bun.sh), then `bun install`.
 2. `bun run db:migrate` (creates `local.db`), `bun run db:seed` (the 8-product basket),
-   `bun run scrape` (one real pass over the stores, about 20 s).
+   `bun run scrape` (one real pass over the stores, about 20 s), optionally `bun run catalog`
+  (the Disco/Devoto/Geant product list for name search, about 10 s).
 3. Optional `.env.local`: `ADMIN_PASSWORD=` (12+ characters; without it the admin stays off),
    `TELEGRAM_BOT_TOKEN=` and `TELEGRAM_CHAT_ID=` (without them alerts are printed, not sent).
 4. `bun run dev` and open http://localhost:4321.

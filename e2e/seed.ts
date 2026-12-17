@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { migrate } from 'drizzle-orm/libsql/migrator';
 import { createDb } from '../src/db';
 import { listings, priceChecks, products } from '../src/db/schema';
+import { saveCatalog } from '../src/lib/catalog';
 import { minusDays, todayInMontevideo } from '../src/lib/dates';
 import { E2E_DB, E2E_DB_PATH } from './data';
 
@@ -39,5 +40,8 @@ for (let i = 9; i >= 0; i--) {
   rows.push(i === 0 ? { ...base, listingId: ls[2].id, ok: false, error: 'blocked' } : { ...base, listingId: ls[2].id, priceCents: 6000, stock: 'unknown' as const });
 }
 await db.insert(priceChecks).values(rows);
+const disco = new Set(['arroz-parboiled-blue-patna-5-kg/379159', 'arroz-patna-green-chef-1-kg/521120']);
+await saveCatalog(db, { disco, devoto: disco, geant: new Set() }, today);
+await db.insert(products).values({ name: 'Arroz Blue Patna 5 kg', ean: null, myPriceCents: 30000 });
 client.close();
 console.log(`e2e db ready (${rows.length} checks)`);

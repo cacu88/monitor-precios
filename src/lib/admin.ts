@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '../db';
 import { listings, products } from '../db/schema';
@@ -7,6 +7,9 @@ import { minorUnitsToCents, parseUyPrice } from './money';
 import type { PoliteClient } from './polite-client';
 import { checkListing, isStoreId, listingUrl, safePageUrl, STORES, type StoreId } from './stores';
 import { wooSearchUrl } from './adapters/woocommerce';
+import { parseVtexHits, vtexTextSearchUrl } from './adapters/vtex';
+import { catalog } from '../db/schema';
+import { searchCatalog, type CatalogStore } from './catalog';
 import type { CheckResult } from './types';
 
 /** Shown to the owner as is (Spanish). */
@@ -113,8 +116,15 @@ export async function addListing(db: Db, productId: number, form: FormData): Pro
   if (!product) throw new InputError('Ese producto ya no existe');
   const ref = parseRefInput(store, String(form.get('ref') ?? ''), product.ean);
   const pageUrl = safePageUrl(store, String(form.get('pageUrl') ?? '')); // from the preview; only the store's own https links
+  // Barcode seen in the preview: fills the product's barcode if it had none (never overwrites).
+  const gtin = normalizeGtin(String(form.get('gtin') ?? ''));
   try {
     await db.insert(listings).values({ productId, store, ref, pageUrl });
+    if (gtin && !product.ean) {
+      await db.update(products).set({ ean: gtin }).where(and(eq(products.id, productId), isNull(products.ean))).catch((e) => {
+        if (!isUnique(e)) throw e; // another product already has it: leave this one without
+      });
+    }
   } catch (e) {
     if (isUnique(e)) throw new InputError(`Ese producto ya tiene ${STORES[store].name}, o ese artículo ya está en otro producto`);
     throw e;
@@ -143,7 +153,15 @@ export async function previewListing(client: PoliteClient, store: StoreId, raw: 
     return { ok: false, ref: null, message: (e as Error).message };
   }
   const r: CheckResult = await checkListing(client, store, ref);
-  if (!r.ok) return { ok: false, ref, message: `No se pudo leer: ${r.error}${r.detail ? ` (${r.detail.slice(0, 120)})` : ''}` };
+  if (!r.ok) {
+    const message =
+      r.error === 'blocked'
+        ? `${STORES[store].name} no responde a este servidor. Podés agregarla igual: la revisión diaria la consulta desde otro lado.`
+        : r.error === 'not_found'
+          ? `${STORES[store].name} no tiene ese producto.`
+          : `No se pudo leer: ${r.error}${r.detail ? ` (${r.detail.slice(0, 120)})` : ''}`;
+    return { ok: false, ref, message };
+  }
   return {
     ok: true,
     ref,
@@ -164,21 +182,57 @@ const WooHit = z.object({
   prices: z.object({ price: z.string(), currency_code: z.string().optional(), currency_minor_unit: z.number() }),
 });
 
-export type SearchHit = { id: number; name: string; priceCents: number | null; currency: 'UYU' | 'USD'; inStock: boolean | null };
+async function catalogHasRows(db: Db): Promise<boolean> {
+  return (await db.select({ ref: catalog.ref }).from(catalog).limit(1)).length > 0;
+}
 
-/** Name search, for stores without barcodes (El Revoltijo). */
-export async function searchStore(client: PoliteClient, store: StoreId, term: string): Promise<SearchHit[]> {
+export type SearchHit = {
+  ref: string; // what "Usar" puts in the store field
+  name: string;
+  priceCents: number | null;
+  currency: 'UYU' | 'USD';
+  inStock: boolean | null;
+  note?: string; // e.g. barcode, or which chains list it
+};
+
+/**
+ * Name search in a store. Disco/Devoto/Geant: our copy of their sitemaps (no request to the
+ * store). El Dorado: its public catalog search (returns barcodes). El Revoltijo: Store API.
+ */
+export async function searchStore(client: PoliteClient, db: Db, store: StoreId, term: string): Promise<SearchHit[]> {
   const s = STORES[store];
-  if (s.adapter !== 'woocommerce') throw new InputError(`${s.name} no tiene búsqueda: usá el link o el código de barras`);
   const q = term.trim().slice(0, 60);
   if (q.length < 3) throw new InputError('Escribí al menos 3 letras');
-  const res = await client.get(wooSearchUrl(s.origin, q), 'application/json');
-  if (!res.ok) throw new InputError(`La búsqueda falló: ${res.error}`);
+
+  if (s.adapter === 'jsonld') {
+    const hits = await searchCatalog(db, store as CatalogStore, q);
+    if (!hits.length && !(await catalogHasRows(db))) throw new InputError('La lista de productos todavía no se cargó: pegá el link del producto');
+    return hits.map((h) => ({
+      ref: h.ref,
+      name: h.name,
+      priceCents: null,
+      currency: 'UYU',
+      inStock: null,
+      note: h.stores.length > 1 ? `también en ${h.stores.filter((x) => x !== store).map((x) => STORES[x].name).join(' y ')}` : undefined,
+    }));
+  }
+
+  const url = s.adapter === 'vtex' ? vtexTextSearchUrl(s.origin, q) : wooSearchUrl(s.origin, q);
+  const res = await client.get(url, 'application/json');
+  if (!res.ok) throw new InputError(res.error === 'blocked' ? `${s.name} no responde a este servidor: pegá el código o el número a mano` : `La búsqueda falló: ${res.error}`);
   let json: unknown;
   try {
     json = JSON.parse(res.body);
   } catch {
     throw new InputError('Respuesta inesperada de la tienda');
+  }
+
+  if (s.adapter === 'vtex') {
+    try {
+      return parseVtexHits(json).map((h) => ({ ref: h.ean, name: h.name, priceCents: h.priceCents, currency: 'UYU', inStock: h.inStock, note: `código ${h.ean}` }));
+    } catch {
+      throw new InputError('Respuesta inesperada de la tienda');
+    }
   }
   if (!Array.isArray(json)) throw new InputError('Respuesta inesperada de la tienda');
   return json.flatMap((raw): SearchHit[] => {
@@ -191,6 +245,6 @@ export async function searchStore(client: PoliteClient, store: StoreId, term: st
       /* no usable price: still listed */
     }
     const currency = p.data.prices.currency_code === 'USD' ? 'USD' : 'UYU';
-    return [{ id: p.data.id, name: p.data.name.slice(0, 120), priceCents, currency, inStock: p.data.is_in_stock ?? null }];
+    return [{ ref: String(p.data.id), name: p.data.name.slice(0, 120), priceCents, currency, inStock: p.data.is_in_stock ?? null }];
   });
 }

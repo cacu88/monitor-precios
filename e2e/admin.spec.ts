@@ -38,3 +38,21 @@ test('add a store to a product with search and preview (fake El Revoltijo)', asy
   await expect(added).toContainText('23407');
   await expect(added.getByRole('link', { name: 'El Revoltijo' })).toHaveAttribute('href', /^https:\/\/www\.elrevoltijo\.com\.uy\/producto\//);
 });
+
+test('find a Disco product by name; the preview fills the missing barcode', async ({ page }) => {
+  await login(page);
+  await page.getByRole('link', { name: /Arroz Blue Patna 5 kg/ }).click();
+  await page.getByRole('combobox').selectOption('disco');
+  await page.getByPlaceholder('Buscar por nombre').fill('arroz patna 5kg');
+  await page.getByRole('button', { name: 'Buscar' }).click();
+  const hit = page.locator('[data-results] li').filter({ hasText: 'Arroz parboiled blue patna 5 kg' });
+  await expect(hit).toContainText('también en Devoto');
+  await hit.getByRole('button', { name: 'Usar' }).click();
+
+  const preview = page.locator('[data-preview]');
+  await expect(preview).toContainText('Arroz parboiled BLUE PATNA 5 kg');
+  await expect(preview).toContainText('Código de barras: 7730114000575');
+  await page.getByRole('button', { name: 'Agregar' }).click();
+  await expect(page.getByTestId('listing').filter({ hasText: 'Disco' })).toContainText('arroz-parboiled-blue-patna-5-kg/379159');
+  await expect(page.getByLabel('Código de barras')).toHaveValue('7730114000575');
+});

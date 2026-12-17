@@ -4,13 +4,13 @@ test('the public dashboard loads and a product shows its chart', async ({ page }
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Mi precio contra el más barato' })).toBeVisible();
   const rows = page.getByTestId('product-row');
-  await expect(rows).toHaveCount(2);
+  await expect(rows).toHaveCount(3);
 
   const yerba = rows.filter({ hasText: 'Yerba Canarias' });
   await expect(yerba).toContainText('$ 195'); // El Dorado's new price
   await expect(yerba).toContainText('El Dorado');
   await expect(yerba).toContainText('+2,6 % sobre el más barato');
-  await expect(rows.filter({ hasText: 'Arroz' })).toContainText('1 con error');
+  await expect(rows.filter({ hasText: 'Arroz Blue Patna 1 kg' })).toContainText('1 con error');
 
   await yerba.getByRole('link', { name: 'Yerba Canarias 1 kg' }).click();
   await expect(page.getByRole('heading', { name: 'Yerba Canarias 1 kg' })).toBeVisible();

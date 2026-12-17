@@ -7,6 +7,8 @@ const PRODUCT_TOKEN = 'monitor-precios-demo';
 export const MAX_CRAWL_DELAY_SEC = 30;
 const MAX_HOPS = 5;
 const MAX_BODY_BYTES = 3_000_000;
+/** Hard ceiling for callers that need more (store sitemaps are ~7 MB). */
+const MAX_BODY_BYTES_LIMIT = 20_000_000;
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -56,7 +58,8 @@ export class PoliteClient {
     return this.blockedHosts.has(host);
   }
 
-  async get(rawUrl: string, accept = 'text/html,application/json'): Promise<GetResult> {
+  async get(rawUrl: string, accept = 'text/html,application/json', opts: { maxBytes?: number } = {}): Promise<GetResult> {
+    const maxBytes = Math.min(opts.maxBytes ?? MAX_BODY_BYTES, MAX_BODY_BYTES_LIMIT);
     let url = rawUrl;
     for (let hop = 0; hop <= MAX_HOPS; hop++) {
       let parsed: URL;
@@ -98,7 +101,7 @@ export class PoliteClient {
       }
       let body: string;
       try {
-        body = await readCapped(response);
+        body = await readCapped(response, maxBytes);
       } catch (e) {
         return { ok: false, error: isTimeout(e) ? 'timeout' : 'network', detail: (e as Error).message };
       }
@@ -182,7 +185,7 @@ export class PoliteClient {
         return DISALLOW_ALL;
       }
       try {
-        return parseRobots(await readCapped(response), PRODUCT_TOKEN);
+        return parseRobots(await readCapped(response, MAX_BODY_BYTES), PRODUCT_TOKEN);
       } catch {
         return DISALLOW_ALL;
       }
@@ -196,9 +199,9 @@ function isTimeout(e: unknown): boolean {
   return name === 'TimeoutError' || name === 'AbortError';
 }
 
-async function readCapped(response: Response): Promise<string> {
+async function readCapped(response: Response, maxBytes: number): Promise<string> {
   const declared = Number(response.headers.get('content-length') ?? 0);
-  if (declared > MAX_BODY_BYTES) {
+  if (declared > maxBytes) {
     await response.body?.cancel();
     throw new Error('response too large');
   }
@@ -210,7 +213,7 @@ async function readCapped(response: Response): Promise<string> {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > MAX_BODY_BYTES) {
+    if (size > maxBytes) {
       await reader.cancel();
       throw new Error('response too large');
     }

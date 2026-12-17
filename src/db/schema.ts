@@ -106,3 +106,20 @@ export const loginFailures = sqliteTable(
   },
   (t) => [index('login_failures_ip_idx').on(t.ipHash, t.at)],
 );
+
+/**
+ * Product names of the Disco group (Disco/Devoto/Geant share "<slug>/<id>"), from their public
+ * sitemaps, refreshed weekly (scripts/catalog.ts). Only used to search by name in the admin:
+ * the slug is the name. `compact` = slug without separators, so "1kg" matches "1-kg".
+ */
+export const catalog = sqliteTable(
+  'catalog',
+  {
+    ref: text('ref').primaryKey(), // "<slug>/<id>"
+    compact: text('compact').notNull(),
+    inDisco: integer('in_disco', { mode: 'boolean' }).notNull().default(false),
+    inDevoto: integer('in_devoto', { mode: 'boolean' }).notNull().default(false),
+    inGeant: integer('in_geant', { mode: 'boolean' }).notNull().default(false),
+    seenOn: text('seen_on').notNull(), // last refresh that listed it
+  },
+);
