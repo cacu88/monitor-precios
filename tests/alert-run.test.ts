@@ -188,4 +188,10 @@ describe('telegram', () => {
   test('refuses messages over 4096 chars', async () => {
     await expect(sendTelegram({ token: 't', chatId: '1', text: 'x'.repeat(4097), fetch: async () => Response.json({ ok: true }) })).rejects.toThrow('too long');
   });
+
+  test('size change message', () => {
+    const base = { id: 1, checkedOn: '2026-12-17', listingId: 1, productId: 1, productName: 'Arroz', store: 'revoltijo', myPriceCents: null, myCurrency: 'UYU' as const };
+    const [m] = buildMessages('2026-12-17', [{ ...base, type: 'size_change', previousSize: '1 kg', newSize: '900 g', unitChangePct: 11.1 }]);
+    expect(m.text).toContain('📦 <b>El Revoltijo</b> cambió el tamaño: 1 kg → 900 g: sube 11,1 % por kg');
+  });
 });

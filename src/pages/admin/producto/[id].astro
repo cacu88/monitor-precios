@@ -11,7 +11,7 @@ import { shortDay, todayInMontevideo } from '../../../lib/dates';
 import { formatCents } from '../../../lib/money';
 import { loadProduct } from '../../../lib/queries';
 import { listingPageUrl, isStoreId, STORES } from '../../../lib/stores';
-import { kindOf } from '../../../lib/sizes';
+import { formatSize, kindOf, parseSize } from '../../../lib/sizes';
 
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 if (!isAdmin(Astro.cookies)) return Astro.redirect('/admin/login', 303);
@@ -52,7 +52,7 @@ const today = todayInMontevideo();
 const data = await loadProduct(db, id, today);
 if (!data) return new Response('No existe ese producto', { status: 404 });
 const p = data.summary.product;
-const byId = new Map(data.listings.map((l) => [l.id, listingStatus(l, data.checks, p.currency, today)]));
+const byId = new Map(data.listings.map((l) => [l.id, listingStatus(l, data.checks, p.currency, today, parseSize(p.name))]));
 const used = new Set(data.listings.map((l) => l.store));
 const free = Object.values(STORES).filter((s) => !used.has(s.id));
 const price = p.myPriceCents != null ? (p.myPriceCents / 100).toLocaleString('es-UY', { useGrouping: false, maximumFractionDigits: 2 }) : '';
@@ -81,6 +81,8 @@ const hints: Record<string, string> = {
             <div>
               <a href={isStoreId(l.store) ? listingPageUrl(l.store, l.ref, l.pageUrl) : '#'} target="_blank" rel="noopener noreferrer" class="font-medium underline-offset-2 hover:underline">{isStoreId(l.store) ? STORES[l.store].name : l.store}</a>
               {!l.active && <span class="ml-1 rounded bg-stone-100 px-1.5 py-0.5 text-xs text-stone-600">pausada</span>}
+              {s?.lastOk?.name && <span class="block text-xs text-stone-600">En la tienda: {s.lastOk.name}</span>}
+              {s?.sizeMismatch && <span class="block text-xs text-amber-700" data-testid="size-mismatch">⚠ Es otra presentación ({formatSize(s.storeSize!)}): no se compara. Revisá si elegiste el producto correcto.</span>}
               <span class="block break-all text-xs text-stone-500">{l.ref}</span>
             </div>
             <div class="text-right text-sm">

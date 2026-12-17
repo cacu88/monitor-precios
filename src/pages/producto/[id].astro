@@ -5,7 +5,7 @@ import { getDb } from '../../db';
 import { lastDays, STOCK_TEXT, errorText, verdictText } from '../../lib/dashboard';
 import { daysBetween, shortDay, todayInMontevideo } from '../../lib/dates';
 import { formatCents, formatUnitPrice } from '../../lib/money';
-import { unitPrice } from '../../lib/sizes';
+import { formatSize, unitPrice } from '../../lib/sizes';
 import { HISTORY_DAYS, loadProduct } from '../../lib/queries';
 import { listingPageUrl, isStoreId } from '../../lib/stores';
 import { readPrefs } from '../../lib/shopper';
@@ -70,7 +70,8 @@ const tone = { good: 'text-emerald-700', bad: 'text-red-700', neutral: 'text-sto
               </td>
               <td class={`px-3 py-2 text-right tabular-nums ${s.fresh ? '' : 'text-stone-400'}`}>
                 {s.lastOk ? formatCents(s.lastOk.priceCents!, s.lastOk.currency!) : '—'}
-                {s.lastOk && summary.size && <span class="block text-xs text-stone-500">{formatUnitPrice(unitPrice(s.lastOk.priceCents!, summary.size)!, s.lastOk.currency!)}</span>}
+                {s.lastOk && (s.storeSize ?? summary.size) && <span class="block text-xs text-stone-500">{formatUnitPrice(unitPrice(s.lastOk.priceCents!, s.storeSize ?? summary.size)!, s.lastOk.currency!)}</span>}
+                {s.sizeMismatch && <span class="block text-xs text-amber-700" data-testid="size-mismatch">⚠ acá es {formatSize(s.storeSize!)}, no se compara</span>}
                 {s.lastOk && !s.fresh && <span class="block text-xs">del {shortDay(s.lastOk.checkedOn)}</span>}
               </td>
               <td class="px-3 py-2">{s.lastOk?.stock ? STOCK_TEXT[s.lastOk.stock] : '—'}</td>

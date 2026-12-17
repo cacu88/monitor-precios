@@ -172,3 +172,9 @@ products.kind (migration 0004, nullable; null = guessKind(name) = first name wor
 create when empty; editable in admin. bestOfKind(): same folded type + unit kind + currency, ≥2 with a unit
 price → single cheapest marked ("✓ el más barato por kg de fideos (3)"); it takes precedence over the
 presentation mark. Deploy order: prod:migrate BEFORE pushing (pages select the new column).
+
+## 2026-12-17 — Store's own product name
+price_checks.name (migration 0005) from Extracted.name on ok checks. listingStatus(productSize): storeSize,
+sizeMismatch → not comparable (never cheapest; out of spark/list). Unit price uses the cheapest store's size.
+Alert size_change vs the last ok check with a name (old rows null → no alert the first day).
+Deploy order: prod:migrate BEFORE pushing.

@@ -24,6 +24,9 @@ describe('parseSize', () => {
     expect(size('Refresco 1 1/2 L')).toBe('1,5 L');
     expect(size('Agua 1.000 cc')).toBe('1 L'); // thousands separator
     expect(size('Aceite 1.5 L')).toBe('1,5 L'); // decimal point
+    expect(size('ARROZ 1 KG + 100 G GRATIS')).toBe('1 kg'); // the bonus isn't the package
+    expect(size('ATUN AL NATURAL 170 G PESO ESCURRIDO 120 G')).toBe('170 g'); // nor the drained weight
+    expect(size('Atún 170 g P. Esc. 120 g')).toBe('170 g');
     expect(size('Fideos 3 minutos 500 g')).toBe('500 g');
     expect(parseSize('Galletitas')).toBeNull();
     expect(parseSize('TE 20 SOBRES/1,5 GRS.')).toBeNull(); // per-sachet weight: don't guess

@@ -85,6 +85,7 @@ describe('runScrape', () => {
     expect(s).toMatchObject({ checkedOn: '2026-12-17', ok: 3, failed: 0 });
     const r = await rows();
     expect(r.map((x) => [x.ok, x.priceCents, x.stock])).toEqual([[true, 30900, 'unknown'], [true, 30900, 'unknown'], [true, 29300, 'in']]);
+    expect(r.every((x) => typeof x.name === 'string' && /5 ?kg/i.test(x.name!))).toBe(true); // the store's own name, with its size
     const [run] = await db.select().from(scrapeRuns);
     expect(run).toMatchObject({ okCount: 3, failCount: 0 });
     expect(run.finishedAt).not.toBeNull();

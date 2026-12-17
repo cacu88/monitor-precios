@@ -30,9 +30,14 @@ function toNumber(raw: string): number {
   return Number(raw.replace(',', '.'));
 }
 
+// Sizes that aren't the package: a bonus ("+ 100 g gratis") and the drained weight
+// ("peso escurrido 120 g", "P. Esc. 120 g"). Removed before reading the size.
+const BONUS = new RegExp(String.raw`\+\s*${NUM}\s*${UNIT}(?![\p{L}\d])(\s*(gratis|free|de regalo))?`, 'giu');
+const DRAINED = new RegExp(String.raw`(?<!\p{L})(peso\s+)?(escurrido|esc\.?|p\.\s*esc\.?|neto\s+escurrido)\s*:?\s*${NUM}\s*${UNIT}(?![\p{L}\d])`, 'giu');
+
 /** The product's size, or null when the name has none ("tamaño no detectado"). Packs multiply. */
 export function parseSize(name: string): Size | null {
-  const text = name.normalize('NFD').replace(/\p{M}/gu, '').replace(/[-_]/g, ' ');
+  const text = name.normalize('NFD').replace(/\p{M}/gu, '').replace(/[-_]/g, ' ').replace(DRAINED, ' ').replace(BONUS, ' ');
   const pack = PACK.exec(text);
   const after = pack ? null : PACK_AFTER.exec(text);
   const [count, num, unitText] = pack ? [pack[1], pack[2], pack[3]] : after ? [after[3], after[1], after[2]] : [];

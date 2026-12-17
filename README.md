@@ -30,6 +30,10 @@ El Dorado and El Revoltijo (Salto). "My price" is a made-up shop price. Admin is
   price; when two presentations of the same product are tracked (1 kg and 5 kg), the one that is
   cheaper per kg is marked. Each product also has a **type** ("Fideos", "Arroz"; the first word of the name
   unless set in the admin), and the cheapest per kg/L of each type, any brand, is marked too.
+- **Each store's own product name** is saved with every check (no extra request: it's in the
+  response). A store selling another presentation (500 g for a 1 kg product) is flagged and never
+  counted as the cheapest; price per kg uses each store's real size; and a **size change** alert
+  catches shrinkflation ("📦 1 kg → 900 g: sube 11,1 % por kg"), which the price alone can't show.
 - **Admin, one-step "new product"**: search once, pick the product, and the five stores fill in
   with a **live preview** each (in parallel from the browser): the same Disco/Devoto/Geant product,
   El Dorado by barcode (or by name when that finds nothing), El Revoltijo's closest match. Name and

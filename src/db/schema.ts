@@ -55,6 +55,7 @@ export const priceChecks = sqliteTable(
     adapter: text('adapter').notNull(),
     error: text('error'),
     detail: text('detail'),
+    name: text('name'), // the product's name as the store shows it (ok rows): its real size, and size changes
   },
   (t) => [
     uniqueIndex('price_checks_listing_day_uq').on(t.listingId, t.checkedOn),

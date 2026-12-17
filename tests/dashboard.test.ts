@@ -54,6 +54,26 @@ describe('summarizeProduct', () => {
     expect(s.verdict).toBe('above-target');
   });
 
+  test("a store selling another size (by its own name) is never the cheapest; unit price uses the store's size", () => {
+    const p1 = { ...product, name: 'Arroz Chef 1 kg', myPriceCents: null };
+    const named = (listingId: number, cents: number, name: string): CheckRow => ({ ...ok(listingId, today, cents), name });
+    const s = summarizeProduct(p1, [L(1, 'disco'), L(2, 'revoltijo')], [named(1, 3000, 'Arroz chef 500 g'), named(2, 5400, 'ARROZ COOPAR GREEN CHEF 1 KG.')], today);
+    expect(s.listings[0]).toMatchObject({ sizeMismatch: true, comparable: false });
+    expect(s.cheapest?.listing.store).toBe('revoltijo');
+    expect(s.unit).toEqual({ cents: 5400, per: 'kg' });
+    expect(s.spark.at(-1)).toBe(5400);
+    // A later day without a name keeps the size known before: still excluded.
+    const later = summarizeProduct(p1, [L(1, 'disco'), L(2, 'revoltijo')], [named(1, 3000, 'Arroz chef 500 g'), { ...ok(1, '2026-12-18', 3000), name: null }, named(2, 5400, 'Arroz Chef 1 kg')], '2026-12-18');
+    expect(later.listings[0].sizeMismatch).toBe(true);
+    expect(later.cheapest?.listing.store).toBe('revoltijo');
+    // The 30-day line drops only the days that were another size.
+    const days = summarizeProduct(p1, [L(1, 'disco')], [named(1, 5000, 'Arroz Chef 1 kg'), { ...named(1, 3000, 'Arroz chef 500 g'), checkedOn: '2026-12-18' }], '2026-12-18');
+    expect(days.spark.slice(-2)).toEqual([5000, null]);
+    // No size in the product name: the store's size gives the unit price.
+    const u = summarizeProduct({ ...p1, name: 'Arroz Chef' }, [L(2, 'revoltijo')], [named(2, 2700, 'Arroz Chef 500 g')], today);
+    expect(u.unit).toEqual({ cents: 5400, per: 'kg' });
+  });
+
   test('a failed check today keeps the last ok price, and counts as failing', () => {
     const s = summarizeProduct(product, [L(1, 'disco')], [ok(1, '2026-12-16', 19000), fail(1, today)], today);
     expect(s.listings[0].lastOk?.priceCents).toBe(19000);

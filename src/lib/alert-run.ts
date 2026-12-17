@@ -38,6 +38,7 @@ export async function computeAlerts(db: Db, checkedOn: string, cfg = ALERT_DEFAU
       priceCents: priceChecks.priceCents,
       currency: priceChecks.currency,
       stock: priceChecks.stock,
+      name: priceChecks.name,
     })
     .from(priceChecks)
     .innerJoin(listings, eq(listings.id, priceChecks.listingId))
@@ -53,7 +54,7 @@ export async function computeAlerts(db: Db, checkedOn: string, cfg = ALERT_DEFAU
     const last = history.at(-1)!;
     if (last.checkedOn !== checkedOn) continue; // not checked today: nothing new to say
     const config: AlertConfig = { myPriceCents: last.myPriceCents, myCurrency: last.myCurrency, dropPct: cfg.dropPct, failingDays: cfg.failingDays };
-    const checks: CheckRow[] = history.map((h) => ({ checkedOn: h.checkedOn, ok: h.ok, priceCents: h.priceCents, currency: h.currency, stock: h.stock }));
+    const checks: CheckRow[] = history.map((h) => ({ checkedOn: h.checkedOn, ok: h.ok, priceCents: h.priceCents, currency: h.currency, stock: h.stock, name: h.name }));
     for (const a of evaluateAlerts(checks, config)) {
       pending.push({ ...a, listingId, productId: last.productId, productName: last.productName, store: last.store, myPriceCents: last.myPriceCents, myCurrency: last.myCurrency });
     }
@@ -100,6 +101,11 @@ function line(a: QueuedAlert, today: string): string {
       return `⛔ <b>${s}</b> se quedó sin stock${late}`;
     case 'back_in_stock':
       return `✅ <b>${s}</b> volvió a tener stock${late}`;
+    case 'size_change': {
+      const pct = a.unitChangePct;
+      const per = pct == null || pct === 0 ? '' : `: ${pct > 0 ? 'sube' : 'baja'} ${String(Math.abs(pct)).replace('.', ',')} % por ${a.newSize?.match(/(kg|g)$/) ? 'kg' : a.newSize?.match(/(L|ml)$/) ? 'L' : 'unidad'}`;
+      return `📦 <b>${s}</b> cambió el tamaño: ${escapeHtml(a.previousSize ?? '?')} → ${escapeHtml(a.newSize ?? '?')}${per}${late}`;
+    }
     case 'failing':
       return `⚠️ <b>${s}</b>: no pudimos leer el precio hace ${a.days} días${late}`;
   }
