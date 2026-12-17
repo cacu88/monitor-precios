@@ -9,8 +9,8 @@ export function wooProductUrl(origin: string, id: number): string {
   return `${origin}/wp-json/wc/store/v1/products/${id}`;
 }
 
-export function wooSearchUrl(origin: string, term: string): string {
-  return `${origin}/wp-json/wc/store/v1/products?search=${encodeURIComponent(term)}&per_page=10`;
+export function wooSearchUrl(origin: string, term: string, perPage = 10): string {
+  return `${origin}/wp-json/wc/store/v1/products?search=${encodeURIComponent(term)}&per_page=${perPage}`;
 }
 
 /** Accepts the single-product response or a list (search); picks the product by id. */

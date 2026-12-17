@@ -122,6 +122,23 @@ describe('preview and search (fake stores, no network)', () => {
     expect(hits.find((h) => h.ref === '23407')).toMatchObject({ priceCents: 2800, inStock: true });
     expect(await searchStore(client(JSON.stringify([{ id: 'x' }])), db, 'revoltijo', 'arroz')).toEqual([]);
     await expect(searchStore(client('[]'), db, 'revoltijo', 'ar')).rejects.toThrow(/3 letras/);
+
+    // Its own search misses "pure puritas"; one retry with the longest word, filtered by every word.
+    const item = (id: number, name: string) => ({ id, name, prices: { price: '3500', currency_code: 'UYU', currency_minor_unit: 2 }, is_in_stock: true });
+    const urls: string[] = [];
+    const fetch: FetchLike = async (url) => {
+      if (url.endsWith('/robots.txt')) return new Response('', { status: 404 });
+      urls.push(url);
+      const wide = url.includes('search=puritas&');
+      return Response.json(wide ? [item(1, 'SALSA BLANCA PURITAS 75 GRS.'), item(2, 'PURE DE PAPAS PURITAS 125 GRS. (2039)')] : []);
+    };
+    const retried = await searchStore(new PoliteClient({ fetch, minDelayMs: 0 }), db, 'revoltijo', 'Puré de papa Puritas');
+    expect(retried.map((h) => h.ref)).toEqual(['2']);
+    expect(urls).toHaveLength(2);
+    expect(urls[1]).toContain('per_page=50');
+    urls.length = 0;
+    expect(await searchStore(new PoliteClient({ fetch, minDelayMs: 0 }), db, 'revoltijo', 'puritas')).toHaveLength(2);
+    expect(urls).toHaveLength(1); // one word that finds something: no retry
   });
 
   test('El Dorado search returns barcodes as refs, with price and stock', async () => {

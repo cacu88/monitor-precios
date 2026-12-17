@@ -12,7 +12,7 @@ import { checkListing, isStoreId, listingUrl, safePageUrl, STORES, type StoreId 
 import { wooSearchUrl } from './adapters/woocommerce';
 import { parseVtexHits, vtexTextSearchUrl } from './adapters/vtex';
 import { catalog } from '../db/schema';
-import { searchCatalog, type CatalogStore } from './catalog';
+import { searchCatalog, type CatalogStore, queryWords } from './catalog';
 import type { CheckResult } from './types';
 
 /** Shown to the owner as is (Spanish). */
@@ -223,7 +223,22 @@ export async function searchStore(client: PoliteClient, db: Db, store: StoreId, 
     }));
   }
 
-  const url = s.adapter === 'vtex' ? vtexTextSearchUrl(s.origin, q) : wooSearchUrl(s.origin, q);
+  if (s.adapter === 'woocommerce') {
+    const hits = await storeSearch(client, s, wooSearchUrl(s.origin, q));
+    // El Revoltijo's own search misses some multi-word queries ("pure puritas" finds nothing,
+    // "puritas" finds "PURE DE PAPAS PURITAS"). Then: one more request with the longest word,
+    // keeping only names that contain every word. Only when the first one came back empty.
+    const words = queryWords(q).filter((w) => w.length >= 3);
+    if (hits.length || words.length < 2) return hits;
+    const longest = words.reduce((a, b) => (b.length > a.length ? b : a));
+    const wide = await storeSearch(client, s, wooSearchUrl(s.origin, longest, 50));
+    return wide.filter((h) => words.every((w) => queryWords(h.name).some((n) => n.startsWith(w) || n.includes(w)))).slice(0, 10);
+  }
+  return storeSearch(client, s, vtexTextSearchUrl(s.origin, q));
+}
+
+/** One search request to El Dorado (VTEX) or El Revoltijo (WooCommerce), parsed into hits. */
+async function storeSearch(client: PoliteClient, s: (typeof STORES)[StoreId], url: string): Promise<SearchHit[]> {
   const res = await client.get(url, 'application/json');
   if (!res.ok) throw new InputError(res.error === 'blocked' ? `${s.name} no responde a este servidor: pegá el código o el número a mano` : `La búsqueda falló: ${res.error}`);
   let json: unknown;
