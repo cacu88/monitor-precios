@@ -60,6 +60,7 @@ const pen = 'h-8 min-w-8 cursor-pointer rounded border border-current px-2 text-
         {lines.length === 0 && (
           <div class="sheet-text">
             <p>Todavía no hay nada anotado.</p>
+            {rows.length === 0 && <p>Primero hay que <a href="/admin/nuevo" class="underline underline-offset-4">cargar productos</a>.</p>}
             {example.length > 0 && (
               <form method="post" action="/preferencias">
                 <input type="hidden" name="kind" value="list" />

@@ -16,10 +16,15 @@ const UNITS: Record<string, [Size['unit'], number]> = {
 const NUM = String.raw`(\d+\s+\d+\/\d+|\d+\/\d+|\d{1,3}(?:\.\d{3})+(?![\d,])|\d+(?:[.,]\d+)?)`;
 const UNIT = String.raw`(kgs?|kilos?|grs?|gramos|g|lts?|litros?|l|ml|cc|cm3|unid|unidades|un|u)`;
 const PACK = new RegExp(String.raw`(?:^|[^\p{L}\d])(\d+)\s*x\s*${NUM}\s*${UNIT}(?![\p{L}\d])`, 'iu');
-const PACK_AFTER = new RegExp(String.raw`(?:^|[^\p{L}\d.,/])${NUM}\s*${UNIT}\s*x\s*(\d+)(?![\p{L}\d])`, 'iu'); // "1,5 L x 6"
+const PACK_AFTER = new RegExp(String.raw`(?:^|[^\p{L}\d.,/])${NUM}\s*${UNIT}\.?\s*x\s*(\d+)(?![\p{L}\d])`, 'iu'); // "1,5 L x 6", "90 GRS. X 3 UN."
 const SINGLE = new RegExp(String.raw`(?:^|[^\p{L}\d.,/])${NUM}\s*${UNIT}(?![\p{L}\d])`, 'giu');
 
-function toNumber(raw: string): number {
+/**
+ * Three digits after a separator are ambiguous, and stores write both: "1.000 cc" and "1,030 GRS."
+ * are thousands, but nobody sells 1030 kg: in kilos and litres ("1.030 kg") they are decimals.
+ */
+function toNumber(raw: string, big: boolean): number {
+  if (/^\d{1,3}[.,]\d{3}$/.test(raw)) return Number(raw.replace(/[.,]/, big ? '.' : ''));
   const mixed = /^(\d+)\s+(\d+)\/(\d+)$/.exec(raw);
   if (mixed) return Number(mixed[3]) ? Number(mixed[1]) + Number(mixed[2]) / Number(mixed[3]) : NaN;
   if (/^\d{1,3}(?:\.\d{3})+$/.test(raw)) return Number(raw.replaceAll('.', ''));
@@ -43,14 +48,14 @@ export function parseSize(name: string): Size | null {
   const [count, num, unitText] = pack ? [pack[1], pack[2], pack[3]] : after ? [after[3], after[1], after[2]] : [];
   if (count && num && unitText) {
     const [unit, factor] = UNITS[unitText.toLowerCase()];
-    const amount = Number(count) * toNumber(num) * factor;
+    const amount = Number(count) * toNumber(num, factor === 1000) * factor;
     if (Number.isFinite(amount) && amount > 0) return { amount: Math.round(amount * 100) / 100, unit };
   }
   // The last size in the name wins ("Fideos 3 minutos 500 g" → 500 g).
   let found: Size | null = null;
   for (const m of text.matchAll(SINGLE)) {
     const [unit, factor] = UNITS[m[2].toLowerCase()];
-    const amount = toNumber(m[1]) * factor;
+    const amount = toNumber(m[1], factor === 1000) * factor;
     if (Number.isFinite(amount) && amount > 0) found = { amount: Math.round(amount * 100) / 100, unit };
   }
   return found;

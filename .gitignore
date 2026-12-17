@@ -10,3 +10,4 @@ spike/basket/*
 /e2e/.tmp
 /test-results
 /playwright-report
+backups/

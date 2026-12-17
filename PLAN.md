@@ -201,3 +201,9 @@ basket.split; crossed-out items = prefs "done" (cookie mis_tachados / settings m
 POST /preferencias kind=item, op "tick:12" (applyItemOp in shopper.ts); the script in index.astro queues the
 requests (each rewrites the whole list) and swaps in the server's HTML. Styles: .sheet* in global.css, heights in
 multiples of --line. Font Patrick Hand (OFL) self-hosted in public/fonts.
+
+## 2026-12-17 — Reset/load scripts, size parsing, un-crossing
+prod:reset-products (backup in backups/, gitignored; typed confirmation; --restore into an empty db) and
+prod:load-products <file> (empty db only; products + stores + owner's list, then reads prices). Sizes: three digits
+after a separator are thousands in g/ml and decimals in kg/L; "90 GRS. X 3 UN." is a pack. The tick button needs
+z-index: a crossed-out row is translucent (stacking context) and covered it.

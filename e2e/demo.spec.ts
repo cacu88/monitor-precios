@@ -64,6 +64,13 @@ test('the notebook: add, quantity, cross out, remove; it survives a reload', asy
   await expect(page.getByRole('button', { name: 'Sacar lo tachado' })).toBeVisible();
   await page.reload();
   await expect(tick).toHaveAttribute('aria-pressed', 'true');
+  // A second tap un-crosses it (the faded row must not cover the box), and it stays that way.
+  await Promise.all([page.waitForResponse((r) => r.url().endsWith('/preferencias')), tick.click()]);
+  await expect(tick).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('button', { name: 'Sacar lo tachado' })).toHaveCount(0);
+  await page.reload();
+  await expect(tick).toHaveAttribute('aria-pressed', 'false');
+  await tick.click();
   await page.getByRole('button', { name: 'Sacar lo tachado' }).click();
   await expect(sheet).toContainText('Todavía no hay nada anotado');
 });

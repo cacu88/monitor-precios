@@ -18,6 +18,13 @@ describe('parseSize', () => {
     expect(size('Cerveza 1000cc')).toBe('1 L');
     expect(size('Leche 1,5 L')).toBe('1,5 L');
   });
+  test('three digits after a separator: thousands in g/ml, decimals in kg/L', () => {
+    expect(size('Pulpa de tomate CONAPROLE 1.030 kg')).toBe('1,03 kg');
+    expect(size('PULPA DE TOMATE CONAPROLE 1,030 GRS. (5540)')).toBe('1,03 kg');
+    expect(size('Queso 0,250 kg')).toBe('250 g');
+    expect(size('Agua 2.250 L')).toBe('2,25 L');
+    expect(size('JABON DOVE 90 GRS. X 3 UN. ORIGINAL (64312840)')).toBe('270 g');
+  });
   test('packs multiply; last size wins; none → null', () => {
     expect(size('Agua 6 x 1,5 L')).toBe('9 L');
     expect(size('Agua 1,5 L x 6')).toBe('9 L');
