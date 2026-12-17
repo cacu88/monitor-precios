@@ -60,7 +60,7 @@ El Dorado and El Revoltijo (Salto). "My price" is a made-up shop price. Admin is
 - **Admin login**: one password, HMAC-signed expiring cookie (HttpOnly, SameSite=Strict),
   constant-time compare, per-IP lockout stored in the database (IP hashed). Forms are protected
   by Astro's origin check; the preview endpoint only accepts JSON.
-- Public pages are cached at the CDN for 5 minutes; admin pages are `no-store`.
+- Pages are rendered on every request (no CDN cache), so admin changes show up at once; admin pages are `no-store`.
 
 | File | Role |
 | --- | --- |

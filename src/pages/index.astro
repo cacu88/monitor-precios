@@ -21,7 +21,6 @@ const steps = [
   ['Cada mañana se revisan las tiendas', 'Un proceso automático lee el precio y el stock públicos de cada producto. Respeta el robots.txt de cada sitio y espera entre pedidos.'],
   ['Te avisa por Telegram', 'Cuando alguien queda por debajo de tu precio, cuando un precio baja 10 % o más, cuando cambia el stock o cuando una tienda deja de responder.'],
 ];
-Astro.response.headers.set('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
 ---
 <Base title="Monitor de precios · supermercados de Uruguay">
   <section class="mb-6">

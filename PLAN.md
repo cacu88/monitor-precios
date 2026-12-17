@@ -131,7 +131,7 @@ Dates via `todayInMontevideo()`, never `toISOString()`.
    0002; products CRUD; add listing by store link / barcode / El Revoltijo name search, with live
    preview via `/api/admin/preview` (JSON only, SSRF guard); pause/remove listings).
    The daily run now fills `listings.page_url` from VTEX `link` / Woo `permalink` (only https on
-   the store's own origin). Public pages cached 5 min at the CDN. 6 Playwright tests (desktop +
+   the store's own origin). Public pages not CDN-cached (removed 2026-12-17: a 5-min cache + SWR showed deleted products for ~15 min after admin edits). 6 Playwright tests (desktop +
    phone).
 5. **Ship**: landing, English README, LICENSE (all rights reserved), public GitHub repo,
    user creates Turso db + Vercel project + repo secrets, prod migrate, README live link.
