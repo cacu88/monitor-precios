@@ -99,8 +99,8 @@ Dates via `todayInMontevideo()`, never `toISOString()`.
   loopback, link-local, CGNAT (100.64/10), `fc00::/7`, `fe80::/10` and IPv4-mapped IPv6;
   manual redirects re-validated each hop; response size cap; timeout. Residual DNS-rebinding
   risk accepted (admin-only); pinning the IP only if it is cheap.
-- No public cron endpoint (scraping lives in GitHub Actions). If one is added later:
-  fail closed without secret, timing-safe compare.
+- One cron endpoint, `/api/cron/scrape` (El Revoltijo only): fails closed without `CRON_SECRET`,
+  timing-safe compare.
 
 ## Stages
 0. **Sources spike** — DONE 2026-12-16: 5 stores, 8-product seed basket
@@ -178,3 +178,8 @@ price_checks.name (migration 0005) from Extracted.name on ok checks. listingStat
 sizeMismatch → not comparable (never cheapest; out of spark/list). Unit price uses the cheapest store's size.
 Alert size_change vs the last ok check with a name (old rows null → no alert the first day).
 Deploy order: prod:migrate BEFORE pushing.
+
+## 2026-12-17 — Vercel Cron for El Revoltijo
+Replaces the owner's launchd job (removed). 11:00 UTC (Hobby: fires anywhere in that hour), after the GitHub
+run. runCron(): onlyStores, lock only against other cron runs (Vercel may deliver twice, never retries),
+alerts queued and sent if TELEGRAM_* are set in Vercel. Nothing read → 502. No migration.

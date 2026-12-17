@@ -95,7 +95,7 @@ export const scrapeRuns = sqliteTable('scrape_runs', {
   finishedAt: text('finished_at'),
   okCount: integer('ok_count').notNull().default(0),
   failCount: integer('fail_count').notNull().default(0),
-  trigger: text('trigger').notNull().default('manual'), // schedule | manual | workflow_dispatch
+  trigger: text('trigger').notNull().default('manual'), // schedule | manual | workflow_dispatch | local | admin | vercel-cron
 });
 
 /** Admin login attempts per hashed IP (in the DB so the lockout works across Vercel instances). */

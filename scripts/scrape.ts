@@ -15,8 +15,8 @@ if (process.env.CI && !process.env.DATABASE_URL) {
 const { db, client } = createDb();
 const started = Date.now();
 const trigger = process.env.GITHUB_EVENT_NAME ?? process.env.SCRAPE_TRIGGER ?? 'manual';
-// SKIP_STORES=revoltijo in GitHub Actions: El Revoltijo refuses datacenter IPs, so it is checked
-// from the owner's own computer instead (see scripts/local-scrape.sh). Never retried from here.
+// SKIP_STORES=revoltijo in GitHub Actions: El Revoltijo refuses GitHub IPs, so a Vercel Cron
+// checks it instead (src/lib/cron.ts). Never retried from here.
 const skipList = (process.env.SKIP_STORES ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 const unknownStores = skipList.filter((s) => !isStoreId(s));
 if (unknownStores.length) {

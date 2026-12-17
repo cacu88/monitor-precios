@@ -72,7 +72,8 @@ El Dorado and El Revoltijo (Salto). "My price" is a made-up shop price. Admin is
 
 - **Astro** (SSR) on **Vercel**, **Tailwind**, **Zod**, **Drizzle + Turso (libSQL)** with versioned
   migrations, **cheerio**. **Bun** as package manager, script runner and unit-test runner.
-- The daily job runs in **GitHub Actions** (cron), not in a public endpoint: stores run in
+- The daily job runs in **GitHub Actions** (cron); a small **Vercel Cron** covers the one store that
+  refuses GitHub's IPs (bearer secret, closed if the secret is missing). Stores run in
   parallel, requests inside a store one at a time; re-runs only retry what failed today, and a
   failed re-run never overwrites a good price of the same day.
 - **Admin login**: one password, HMAC-signed expiring cookie (HttpOnly, SameSite=Strict),
@@ -86,6 +87,7 @@ El Dorado and El Revoltijo (Salto). "My price" is a made-up shop price. Admin is
 | `src/lib/polite-client.ts` / `robots.ts` / `url-guard.ts` | HTTP client with robots.txt, delays, blocking detection and SSRF guard |
 | `src/lib/stores.ts` | The five stores and how each one identifies a product |
 | `src/lib/scrape.ts` / `scripts/scrape.ts` | Daily run (GitHub Actions) |
+| `src/lib/cron.ts` / `src/pages/api/cron/scrape.ts` | Daily run for El Revoltijo (Vercel Cron) |
 | `src/lib/alerts.ts` / `alert-run.ts` / `telegram.ts` | Alert rules, outbox and Telegram digest |
 | `src/lib/dashboard.ts` / `chart.ts` / `queries.ts` | Dashboard numbers and SVG chart geometry |
 | `src/lib/admin.ts` / `auth.ts` | Admin input parsing, preview/search, login |
@@ -114,6 +116,9 @@ its own throwaway database and a fake store).
   `ADMIN_PASSWORD` in Vercel. Keep a local copy in `.env.production.local` (never committed) and run
   `bun run prod:migrate` before deploying code that needs new tables (`bun run prod:seed` loads
   the demo basket once).
+- For the Vercel Cron, also set `CRON_SECRET` (16+ random letters and numbers) in Vercel; without it
+  the endpoint answers 401 to everybody. `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` are optional
+  there: without them its alerts go out with the next GitHub run. Redeploy after changing variables.
 - GitHub repository secrets for the daily job: `DATABASE_URL`, `DATABASE_AUTH_TOKEN`,
   `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`. GitHub pauses scheduled workflows after 60 days
   of repository inactivity. The first
@@ -125,10 +130,10 @@ its own throwaway database and a fake store).
   their stock shows as unknown.
 - The same barcode isn't always the same product across chains, so matches are confirmed by
   the owner in the preview instead of trusted blindly.
-- El Revoltijo answers 403 to datacenter IPs, so GitHub Actions skips it (`SKIP_STORES`) instead
-  of insisting, and the owner's own computer checks it once a day (`scripts/local-scrape.sh`,
-  scheduled with launchd via `bun run local:install`). That run only checks what has no price yet
-  today, and its alerts go through the same outbox.
+- El Revoltijo answers 403 to GitHub's IPs, so GitHub Actions skips it (`SKIP_STORES`) instead of
+  insisting. It does answer Vercel, so a Vercel Cron checks it once a day (between 08:00 and 08:59
+  in Montevideo; Vercel doesn't retry a failed run). That run only checks what has no price yet
+  today, and its alerts go through the same outbox. `scripts/local-scrape.sh` is the manual fallback.
 - Tata and Tienda Inglesa are not included: one renders prices only in the browser, the other
   refuses automated requests.
 

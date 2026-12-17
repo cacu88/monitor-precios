@@ -20,9 +20,11 @@ Read PLAN.md (what/why/stages) and spike/FINDINGS.md (store evidence) first.
 - Name search: Disco group from the `catalog` table (weekly `.github/workflows/catalog.yml`,
   `bun run catalog`, sitemaps up to 15 MB via `get(..., { maxBytes })`); El Dorado via VTEX `ft`
   search; El Revoltijo via Woo Store API.
-- El Revoltijo blocks datacenter IPs: CI runs with `SKIP_STORES=revoltijo`; the owner's Mac runs
-  `scripts/local-scrape.sh` daily (launchd, `local:install` / `local:uninstall`, log in
-  ~/Library/Logs/monitor-precios.log). Never work around a block (proxies, fake UA).
+- El Revoltijo answers 403 to GitHub's IPs (not to Vercel's): CI runs with `SKIP_STORES=revoltijo` and a
+  Vercel Cron (`vercel.json` → `GET /api/cron/scrape`, `src/lib/cron.ts`, Bearer `CRON_SECRET`)
+  checks only that store, once a day, same honest UA. If it starts answering 403 there too, remove
+  it from the cron: never work around a block (proxies, fake UA). Manual fallback from a home
+  connection: `scripts/local-scrape.sh` (`prod:scrape`; launchd via `local:install`).
 - Ask the user before installing any dependency.
 - Production: the user runs `prod:*` scripts and creates Turso/Vercel/GitHub secrets.
   Never push to main (= deploy) without an explicit OK. Never read `.env*` files.

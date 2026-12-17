@@ -48,9 +48,10 @@ export async function saveCheck(db: Db, listingId: number, checkedOn: string, ch
     });
 }
 
-function listingFilter(opts: { skipStores?: StoreId[]; productIds?: number[] }): SQL[] {
+function listingFilter(opts: { skipStores?: StoreId[]; onlyStores?: StoreId[]; productIds?: number[] }): SQL[] {
   const where: SQL[] = [eq(listings.active, true)];
   if (opts.skipStores?.length) where.push(notInArray(listings.store, opts.skipStores));
+  if (opts.onlyStores) where.push(inArray(listings.store, opts.onlyStores));
   if (opts.productIds) where.push(inArray(listings.productId, opts.productIds.length ? opts.productIds : [-1]));
   return where;
 }
@@ -70,6 +71,8 @@ export async function runScrape(opts: {
   log?: (line: string) => void;
   /** Stores this runner must not contact (e.g. a store that refuses datacenter IPs). */
   skipStores?: StoreId[];
+  /** Only these stores (the Vercel Cron run). */
+  onlyStores?: StoreId[];
   /** Only these products (the admin's "check this product now"). */
   productIds?: number[];
 }): Promise<ScrapeSummary> {

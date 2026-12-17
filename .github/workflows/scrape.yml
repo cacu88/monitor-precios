@@ -38,6 +38,6 @@ jobs:
           DATABASE_AUTH_TOKEN: ${{ secrets.DATABASE_AUTH_TOKEN }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          # El Revoltijo answers 403 to datacenter IPs: it's checked from the owner's computer instead
-          # (scripts/local-scrape.sh). Don't keep knocking on a door that's closed to us.
+          # El Revoltijo answers 403 to GitHub's IPs: a Vercel Cron checks it instead
+          # (src/lib/cron.ts). Don't keep knocking on a door that's closed to us.
           SKIP_STORES: revoltijo
