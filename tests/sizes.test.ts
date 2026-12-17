@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { bestOfKind, bestValue, formatSize, guessKind, kindOf, nameSimilarity, nameWords, parseSize, sameSize, unitPrice } from '../src/lib/sizes';
+import { bestOfKind, bestValue, formatSize, guessKind, kindOf, nameSimilarity, nameWords, parseSize, sameSize, storeSizeFor, unitPrice } from '../src/lib/sizes';
 import { formatUnitPrice } from '../src/lib/money';
 
 const size = (n: string) => {
@@ -46,6 +46,16 @@ describe('parseSize', () => {
     expect(size('PAPEL HIGIENICO NOBLE 4 UN. 30 M. (951/1160)')).toBe('4 u');
     expect(parseSize('Galletitas')).toBeNull();
     expect(parseSize('TE 20 SOBRES/1,5 GRS.')).toBeNull(); // per-sachet weight: don't guess
+  });
+});
+
+describe('storeSizeFor', () => {
+  const at = (store: string, product: string) => formatSize(storeSizeFor(store, parseSize(product))!);
+  test('a pack count after the size: per unit or the whole pack, whichever is the product', () => {
+    expect(at('Jabon Palmolive Naturals Almendra Y Lanolina 90gr Pack X3', 'Jabón Palmolive 90 g x 3')).toBe('270 g');
+    expect(at('GALLETITA M. CUBANO CRACKER AL AGUA 330 GRS. (PACK X 3)', 'Galletitas al agua Maestro Cubano 330 g')).toBe('330 g');
+    expect(at('Jabon Dove Karite 90gr Pack X6', 'Jabón Dove original 90 g x 3')).toBe('90 g'); // neither matches: plain
+    expect(storeSizeFor('Arroz 1 kg', null)).toEqual({ amount: 1000, unit: 'g' });
   });
 });
 

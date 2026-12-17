@@ -69,6 +69,21 @@ export function parseSize(name: string): Size | null {
   return found;
 }
 
+const ANY_PACK = /(?:^|[^\p{L}])pack\s*(?:x|de)\s*(\d+)(?![\p{L}\d])/iu;
+
+/**
+ * The size a store's name gives, read against the product's: "90gr Pack X3" is one bar in one
+ * store and "330 GRS. (PACK X 3)" the whole pack in another, so when the plain reading doesn't
+ * match, the pack count is tried too.
+ */
+export function storeSizeFor(storeName: string, productSize: Size | null): Size | null {
+  const plain = parseSize(storeName);
+  if (!plain || !productSize || sameSize(plain, productSize) !== false) return plain;
+  const n = Number(ANY_PACK.exec(storeName.normalize('NFD').replace(/\p{M}/gu, '').replace(/[-_]/g, ' '))?.[1]);
+  const times = n > 1 ? { amount: Math.round(plain.amount * n * 100) / 100, unit: plain.unit } : null;
+  return times && sameSize(times, productSize) ? times : plain;
+}
+
 /** Same size within 2 % (a "1 kg" and a "1000 g" are the same; 500 g and 1 kg are not). */
 export function sameSize(a: Size | null, b: Size | null): boolean | null {
   if (!a || !b) return null; // unknown

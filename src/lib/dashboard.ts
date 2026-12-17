@@ -1,5 +1,5 @@
 import { formatCents } from './money';
-import { parseSize, sameSize, unitPrice, type Size, type UnitPrice } from './sizes';
+import { parseSize, sameSize, storeSizeFor, unitPrice, type Size, type UnitPrice } from './sizes';
 import { daysBetween, minusDays } from './dates';
 import { isStoreId, STORES, type StoreId } from './stores';
 import type { Currency, ErrorKind, Stock } from './types';
@@ -67,7 +67,7 @@ export function listingStatus(listing: ListingRow, checks: CheckRow[], currency:
     if (c.ok && c.priceCents != null && (!lastOk || c.checkedOn > lastOk.checkedOn)) lastOk = c;
   }
   const fresh = !!lastOk && daysBetween(lastOk.checkedOn, today) <= STALE_DAYS;
-  const storeSize = lastNamed?.name ? parseSize(lastNamed.name) : null;
+  const storeSize = lastNamed?.name ? storeSizeFor(lastNamed.name, productSize) : null;
   // 500 g where the product is 1 kg: its price isn't comparable (and must never be "the cheapest").
   const sizeMismatch = sameSize(productSize, storeSize) === false;
   return {
@@ -141,7 +141,7 @@ export function summarizeProduct(
     failing: statuses.filter((s) => s.last && !s.last.ok).length,
     spark: dailyMin(
       statuses.filter((s) => !myStores || myStores.has(s.listing.store)).map((s) => s.listing.id),
-      checks.filter((c) => !(c.name && sameSize(size, parseSize(c.name)) === false)), // per day: that day's size
+      checks.filter((c) => !(c.name && sameSize(size, storeSizeFor(c.name, size)) === false)), // per day: that day's size
       product.currency,
       lastDays(today, SPARK_DAYS),
     ),

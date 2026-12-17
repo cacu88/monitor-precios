@@ -1,8 +1,9 @@
 // Loads products with their stores from a JSON file into an EMPTY database, writes them in the
 // owner's shopping list, and reads today's prices. File: [{ name, qty, ean, stores: { disco: ref, … } }]
 //   bun run prod:load-products backups/<file>.json
-// With --append it only adds products whose name isn't there yet (other brands to compare) and
-// leaves the shopping list alone; qty may then be left out.
+// With --append it adds the products whose name isn't there yet (other brands to compare), and to
+// the ones already there the stores they don't have yet; the shopping list is left alone and qty
+// may be left out.
 import { z } from 'zod';
 import { createDb } from '../src/db';
 import { listings, products, settings } from '../src/db/schema';
@@ -32,15 +33,27 @@ try {
       return { store: store as StoreId, ref: parseRefInput(store, ref, p.ean) };
     }),
   }));
-  const existing = new Set((await db.select({ name: products.name }).from(products)).map((p) => p.name.toLowerCase()));
-  if (existing.size && !append) throw new Error(`La base tiene ${existing.size} productos. Primero corré: bun run prod:reset-products (o usá --append para sumar)`);
-  const skipped = items.filter((p) => existing.has(p.name.toLowerCase()));
-  for (const p of skipped) console.log(`  ya está, se saltea: ${p.name}`);
-  items = items.filter((p) => !existing.has(p.name.toLowerCase()));
-  if (!items.length) throw new Error('no hay productos nuevos para agregar');
+  const byName = new Map((await db.select({ id: products.id, name: products.name }).from(products)).map((p) => [p.name.toLowerCase(), p.id]));
+  if (byName.size && !append) throw new Error(`La base tiene ${byName.size} productos. Primero corré: bun run prod:reset-products (o usá --append para sumar)`);
+  const have = await db.select({ productId: listings.productId, store: listings.store, ref: listings.ref }).from(listings);
+  const usedRef = new Map(have.map((l) => [`${l.store} ${l.ref}`, l.productId]));
+  // Already there: only the stores it doesn't have yet (a ref another product uses is left out).
+  const extra: { productId: number; store: StoreId; ref: string; name: string }[] = [];
+  for (const p of items.filter((p) => byName.has(p.name.toLowerCase()))) {
+    const productId = byName.get(p.name.toLowerCase())!;
+    const mine = new Set(have.filter((l) => l.productId === productId).map((l) => l.store));
+    const add = p.refs.filter((r) => !mine.has(r.store));
+    for (const r of add.filter((r) => usedRef.has(`${r.store} ${r.ref}`))) console.log(`  ${p.name}: ${r.store} ${r.ref} ya es de otro producto, se saltea`);
+    for (const r of add.filter((r) => !usedRef.has(`${r.store} ${r.ref}`))) extra.push({ ...r, productId, name: p.name });
+  }
+  items = items.filter((p) => !byName.has(p.name.toLowerCase()));
+  if (!items.length && !extra.length) throw new Error('no hay nada nuevo para agregar');
   for (const p of items) console.log(`  ${append ? '' : `${p.qty} × `}${p.name} (${p.refs.map((r) => r.store).join(', ')})`);
+  for (const e of extra) console.log(`  + ${e.store} para ${e.name}`);
   const word = append ? 'AGREGAR' : 'CARGAR';
-  const what = append ? `Se van a agregar ${items.length} productos (tu lista no cambia).` : `Se van a cargar ${items.length} productos y tu lista.`;
+  const what = append
+    ? `Se van a agregar ${items.length} productos y ${extra.length} tiendas a productos que ya están (tu lista no cambia).`
+    : `Se van a cargar ${items.length} productos y tu lista.`;
   if (prompt(`${what}\nEscribí ${word} para seguir:`)?.trim() !== word) throw new Error('cancelado, no se cargó nada');
 
   await db.transaction(async (tx) => {
@@ -50,11 +63,12 @@ try {
       await tx.insert(listings).values(p.refs.map((r) => ({ ...r, productId: id })));
       list.set(id, p.qty);
     }
+    if (extra.length) await tx.insert(listings).values(extra.map(({ name: _, ...l }) => l));
     if (!append) for (const [key, value] of [['my_list', serializeList(list)], ['my_done', '']]) {
       await tx.insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value } });
     }
   });
-  console.log(`${append ? 'Productos agregados' : 'Productos y lista cargados'}. Leyendo precios (un par de minutos)…`);
+  console.log(`${append ? 'Agregado' : 'Productos y lista cargados'}. Leyendo precios (un par de minutos)…`);
   const s = await runScrape({ db, client: new PoliteClient(), trigger: 'local', log: (l) => console.log(`  ${l}`) });
   await queueAlerts(db, s.checkedOn, await computeAlerts(db, s.checkedOn));
   console.log(`Listo: ${s.ok} precios leídos, ${s.failed} con error.`);

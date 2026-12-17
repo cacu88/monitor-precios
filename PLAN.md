@@ -218,3 +218,8 @@ z-index: a crossed-out row is translucent (stacking context) and covered it.
 
 ## 2026-12-17 — Productos grouped by type
 - The table is split by type (kindOf: the one set in the admin, else the guess). The guess keeps "X de Y" / "X al Y" ("Pulpa de tomate", "Galletitas al agua") and "Papel higiénico"; types group without case/accents.
+
+## 2026-12-17 — Missing stores double-checked
+- Gaps re-searched: Disco/Devoto/Geant via the sitemap catalog (~75k refs) and El Dorado by name. 4 were missed because El Dorado uses another barcode than Disco (Shiva, Coqueiro, Palmolive, Noble): `backups/tiendas-faltantes.json`.
+- `load-products --append` also adds stores a product doesn't have yet (skips a ref another product uses).
+- `storeSizeFor`: "90gr Pack X3" (per bar) vs "330 GRS. (PACK X 3)" (whole pack): the pack count is tried when the plain reading doesn't match the product's size.
