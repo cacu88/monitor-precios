@@ -4,7 +4,7 @@ import type { Db } from '../db';
 import { listings, products, scrapeRuns } from '../db/schema';
 import { runScrape, type ScrapeSummary } from './scrape';
 import { computeAlerts, queueAlerts } from './alert-run';
-import { nameSimilarity, parseSize, sameSize } from './sizes';
+import { guessKind, nameSimilarity, parseSize, sameSize } from './sizes';
 import { normalizeGtin } from './gtin';
 import { minorUnitsToCents, parseUyPrice } from './money';
 import type { PoliteClient } from './polite-client';
@@ -78,14 +78,16 @@ const ProductInput = z.object({
   name: z.string().trim().min(2, 'Nombre muy corto').max(120, 'Nombre muy largo'),
   ean: z.string().trim().max(20),
   myPrice: z.string().max(20),
+  kind: z.string().trim().max(40, 'Tipo muy largo'),
 });
 
 export function parseProductForm(form: FormData) {
-  const p = ProductInput.safeParse({ name: form.get('name') ?? '', ean: form.get('ean') ?? '', myPrice: form.get('myPrice') ?? '' });
+  const p = ProductInput.safeParse({ name: form.get('name') ?? '', ean: form.get('ean') ?? '', myPrice: form.get('myPrice') ?? '', kind: form.get('kind') ?? '' });
   if (!p.success) throw new InputError(p.error.issues[0]?.message ?? 'Datos inválidos');
   const ean = p.data.ean ? normalizeGtin(p.data.ean) : null;
   if (p.data.ean && !ean) throw new InputError('Código de barras inválido');
-  return { name: p.data.name, ean, myPriceCents: parseOwnPrice(p.data.myPrice) };
+  // Empty type: the first word of the name ("Fideos …" → "Fideos"), editable later.
+  return { name: p.data.name, ean, myPriceCents: parseOwnPrice(p.data.myPrice), kind: p.data.kind || guessKind(p.data.name) || null };
 }
 
 const isUnique = (e: unknown) => /UNIQUE constraint failed/i.test(String((e as Error)?.message) + String((e as { cause?: Error })?.cause?.message));

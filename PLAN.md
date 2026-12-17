@@ -166,3 +166,9 @@ Telegram alerts still cover every store (owner-level, not per visitor). Next: pr
 unitPrice(cheapest, parseSize(product name)) in summaries; shown on dashboard, product page (per store)
 and list. bestValue(): same name words + same unit kind, ≥2 presentations → cheapest per unit marked
 (ties: no mark). Tata evaluated and rejected: client-rendered, sitemap 404, VTEX host robots Disallow all.
+
+## 2026-12-17 — Product type (kind)
+products.kind (migration 0004, nullable; null = guessKind(name) = first name word, accents kept). Set on
+create when empty; editable in admin. bestOfKind(): same folded type + unit kind + currency, ≥2 with a unit
+price → single cheapest marked ("✓ el más barato por kg de fideos (3)"); it takes precedence over the
+presentation mark. Deploy order: prod:migrate BEFORE pushing (pages select the new column).

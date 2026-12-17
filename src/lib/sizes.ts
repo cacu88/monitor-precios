@@ -106,17 +106,45 @@ export function unitPrice(priceCents: number, size: Size | null): UnitPrice | nu
  * and "… 500 g"): the ids of the cheapest per kg/L/u in each group of 2 or more.
  */
 export function bestValue(items: { id: number; name: string; unit: UnitPrice | null; currency?: string }[]): Set<number> {
+  return new Set(cheapestPerGroup(items, (it) => nameWords(it.name).join(' ')).keys());
+}
+
+/** Groups by key + unit kind + currency; in each group of 2 or more, the single cheapest per unit → group size. */
+function cheapestPerGroup<T extends { id: number; unit: UnitPrice | null; currency?: string }>(items: T[], keyOf: (it: T) => string): Map<number, number> {
   const groups = new Map<string, { id: number; cents: number }[]>();
   for (const it of items) {
-    if (!it.unit) continue;
-    const key = `${nameWords(it.name).join(' ')}|${it.unit.per}|${it.currency ?? 'UYU'}`;
+    const k = keyOf(it);
+    if (!it.unit || !k) continue;
+    const key = `${k}|${it.unit.per}|${it.currency ?? 'UYU'}`;
     groups.set(key, [...(groups.get(key) ?? []), { id: it.id, cents: it.unit.cents }]);
   }
-  const best = new Set<number>();
+  const best = new Map<number, number>();
   for (const g of groups.values()) {
     if (g.length < 2) continue;
     const min = Math.min(...g.map((x) => x.cents));
-    if (g.filter((x) => x.cents === min).length === 1) best.add(g.find((x) => x.cents === min)!.id); // a tie isn't a recommendation
+    const winners = g.filter((x) => x.cents === min);
+    if (winners.length === 1) best.set(winners[0].id, g.length); // a tie isn't a recommendation
   }
   return best;
+}
+
+/** "Fideos Las Acacias spaghetti 500 g" → "Fideos": the suggestion for a product's type. */
+export function guessKind(name: string): string {
+  const w = nameWords(name)[0] ?? '';
+  if (!w) return '';
+  // The word as written (keeps "Café"), found by its folded form.
+  const original = name.split(/[^\p{L}\d]+/u).find((x) => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase() === w) ?? w;
+  return original.charAt(0).toUpperCase() + original.slice(1).toLowerCase();
+}
+
+/** The type used to compare: the one set in the admin, else the guess from the name. */
+export function kindOf(p: { name: string; kind?: string | null }): string {
+  return p.kind?.trim() || guessKind(p.name);
+}
+
+const foldKind = (k: string) => k.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/** Cheapest per kg/L/u among products of the same type (any brand) → how many it beat + 1. */
+export function bestOfKind(items: { id: number; name: string; kind?: string | null; unit: UnitPrice | null; currency?: string }[]): Map<number, number> {
+  return cheapestPerGroup(items, (it) => foldKind(kindOf(it)));
 }

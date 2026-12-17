@@ -11,6 +11,7 @@ import { shortDay, todayInMontevideo } from '../../../lib/dates';
 import { formatCents } from '../../../lib/money';
 import { loadProduct } from '../../../lib/queries';
 import { listingPageUrl, isStoreId, STORES } from '../../../lib/stores';
+import { kindOf } from '../../../lib/sizes';
 
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 if (!isAdmin(Astro.cookies)) return Astro.redirect('/admin/login', 303);
@@ -136,6 +137,7 @@ const hints: Record<string, string> = {
     <form method="post" class="mt-3 space-y-3">
       <input type="hidden" name="action" value="update" />
       <label class="block text-sm"><span class="text-stone-700">Nombre</span><input name="name" required minlength="2" maxlength="120" value={p.name} class={input} /></label>
+      <label class="block text-sm"><span class="text-stone-700">Tipo <span class="text-stone-400">(para comparar por kilo entre marcas)</span></span><input name="kind" maxlength="40" value={kindOf(p)} placeholder="Ej.: Fideos" class={input} /></label>
       <label class="block text-sm"><span class="text-stone-700">Código de barras</span><input name="ean" inputmode="numeric" maxlength="20" value={p.ean ?? ''} class={input} /></label>
       <label class="block text-sm"><span class="text-stone-700">Avisame si llega a ($)</span><input name="myPrice" inputmode="decimal" maxlength="20" value={price} class={input} /></label>
       {errorFor === 'update' && <p class="text-sm text-red-700" role="alert">{error}</p>}

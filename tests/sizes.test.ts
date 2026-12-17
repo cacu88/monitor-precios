@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { bestValue, formatSize, nameSimilarity, nameWords, parseSize, sameSize, unitPrice } from '../src/lib/sizes';
+import { bestOfKind, bestValue, formatSize, guessKind, kindOf, nameSimilarity, nameWords, parseSize, sameSize, unitPrice } from '../src/lib/sizes';
 import { formatUnitPrice } from '../src/lib/money';
 
 const size = (n: string) => {
@@ -82,5 +82,27 @@ describe('price per kg / L / unit', () => {
     // Same name, pesos vs dollars: never compared.
     expect(bestValue([{ id: 1, name: 'Arroz X 1 kg', unit: u('1 kg', 6000), currency: 'UYU' }, { id: 2, name: 'Arroz X 5 kg', unit: u('5 kg', 1500), currency: 'USD' }]).size).toBe(0);
     expect(nameWords('Whisky Old Par 12 años 1 L')).toEqual(['whisky', 'old', 'par', '12', 'anos']);
+  });
+});
+
+describe('type (kind): compare across brands', () => {
+  test('guess from the first word; the one set in the admin wins', () => {
+    expect(guessKind('Fideos Las Acacias sémola spaghetti 500 g')).toBe('Fideos');
+    expect(guessKind('Café Chaná molido 250 g')).toBe('Café');
+    expect(guessKind('ARROZ COOPAR GREEN CHEF 1 KG.')).toBe('Arroz');
+    expect(guessKind('500 g')).toBe('');
+    expect(kindOf({ name: 'Dulce de leche Conaprole 500 g', kind: null })).toBe('Dulce');
+    expect(kindOf({ name: 'Dulce de leche Conaprole 500 g', kind: ' Dulce de leche ' })).toBe('Dulce de leche');
+  });
+  test('cheapest per kg among all the fideos, any brand; type matched without case/accents', () => {
+    const u = (n: string, cents: number) => unitPrice(cents, parseSize(n));
+    const best = bestOfKind([
+      { id: 1, name: 'Fideos Las Acacias spaghetti 500 g', unit: u('500 g', 8500) }, // $ 170/kg
+      { id: 2, name: 'Fideos Puritas tirabuzón 1 kg', unit: u('1 kg', 12000) }, // $ 120/kg
+      { id: 3, name: 'Tallarines Adria 500 g', kind: 'FIDEOS', unit: u('500 g', 7000) }, // $ 140/kg, typed by hand
+      { id: 4, name: 'Arroz Chef 1 kg', unit: u('1 kg', 5400) }, // alone in its type
+      { id: 5, name: 'Fideos caseros', unit: null }, // no size: left out
+    ]);
+    expect([...best]).toEqual([[2, 3]]);
   });
 });

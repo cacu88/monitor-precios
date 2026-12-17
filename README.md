@@ -28,7 +28,8 @@ El Dorado and El Revoltijo (Salto). "My price" is a made-up shop price. Admin is
   dashboard says how far it is, and Telegram alerts when a store reaches it.
 - **Price per kg / L / unit** from the size in the name (1/2 kg, 1.000 cc, packs), next to every
   price; when two presentations of the same product are tracked (1 kg and 5 kg), the one that is
-  cheaper per kg is marked.
+  cheaper per kg is marked. Each product also has a **type** ("Fideos", "Arroz"; the first word of the name
+  unless set in the admin), and the cheapest per kg/L of each type, any brand, is marked too.
 - **Admin, one-step "new product"**: search once, pick the product, and the five stores fill in
   with a **live preview** each (in parallel from the browser): the same Disco/Devoto/Geant product,
   El Dorado by barcode (or by name when that finds nothing), El Revoltijo's closest match. Name and

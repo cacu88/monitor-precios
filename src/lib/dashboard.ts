@@ -6,7 +6,7 @@ import type { Currency, ErrorKind, Stock } from './types';
 
 // Pure: what the dashboard and the product page show, computed from rows the queries load.
 
-export type ProductRow = { id: number; name: string; ean: string | null; myPriceCents: number | null; currency: Currency };
+export type ProductRow = { id: number; name: string; ean: string | null; myPriceCents: number | null; currency: Currency; kind?: string | null };
 export type ListingRow = { id: number; productId: number; store: string; ref: string; pageUrl: string | null; active: boolean };
 export type CheckRow = {
   listingId: number;

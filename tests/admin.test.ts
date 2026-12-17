@@ -221,6 +221,14 @@ describe('one-step new product', () => {
     for (const [k, v] of Object.entries(o)) f.set(k, v);
     return f;
   };
+  test('type: given, or the first word of the name', async () => {
+    const f = (o: Record<string, string>) => { const x = new FormData(); for (const [k, v] of Object.entries(o)) x.set(k, v); return x; };
+    const a = await createProduct(db, f({ name: 'Fideos Puritas tirabuzón 1 kg' }));
+    const b = await createProduct(db, f({ name: 'Tallarines Adria 500 g', kind: 'Fideos' }));
+    const kinds = Object.fromEntries((await db.select().from(products)).map((p) => [p.id, p.kind]));
+    expect([kinds[a], kinds[b]]).toEqual(['Fideos', 'Fideos']);
+  });
+
   test('creates product + stores together, barcode from the store; warns about similar ones', async () => {
 
     const id = await createProductWithListings(db, form({

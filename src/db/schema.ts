@@ -12,6 +12,7 @@ export const products = sqliteTable(
     ean: text('ean'), // GTIN-13 when known (matching helper, not identity)
     myPriceCents: integer('my_price_cents'), // null = owner doesn't sell it, just watches
     currency: text('currency', { enum: ['UYU', 'USD'] }).notNull().default('UYU'),
+    kind: text('kind'), // "Fideos", "Arroz": to compare across brands per kg/L; null = first word of the name
     createdAt: createdAt(),
   },
   (t) => [
