@@ -28,4 +28,4 @@ Read PLAN.md (what/why/stages) and spike/FINDINGS.md (store evidence) first.
 - Ask the user before installing any dependency.
 - Production: the user runs `prod:*` scripts and creates Turso/Vercel/GitHub secrets.
   Never push to main (= deploy) without an explicit OK. Never read `.env*` files.
-- Before committing important changes, offer a segunda-opinion review.
+- Before committing functional changes, offer an isolated Codex review (criteria and steps: `~/Developer/agentes-gratis/README.md`).
