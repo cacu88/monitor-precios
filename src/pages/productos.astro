@@ -12,12 +12,18 @@ import MyStores from '../components/MyStores.astro';
 import { loadPrefs } from '../lib/prefs';
 import { STORES, type StoreId } from '../lib/stores';
 import { categoryOf, categoryRank } from '../lib/categories';
+import { appliesOn, bestPromo, currentPromos, dayOptions, promosOn, promoText, shoppingDay, storeLabel, withPercent } from '../lib/promos';
 
 const db = getDb();
 const today = todayInMontevideo();
 Astro.response.headers.set('Cache-Control', 'private, no-store'); // depends on the visitor's cookies
-const { myStores } = await loadPrefs(db, Astro.cookies);
-const [rows, last] = await Promise.all([loadDashboard(db, today, myStores), lastCheckDay(db)]);
+const { myStores, day } = await loadPrefs(db, Astro.cookies);
+const [rows, last, promos] = await Promise.all([loadDashboard(db, today, myStores), lastCheckDay(db), currentPromos(db, today)]);
+// Same shopping day as the list: each store's best percent that day, shown under its price.
+const shopDay = shoppingDay(today, day);
+const promoOf = new Map((Object.keys(STORES) as StoreId[]).map((s) => [s, bestPromo(promosOn(promos, s, shopDay))]));
+const dayPromos = promos.filter((p) => appliesOn(p, shopDay));
+const paid = (store: string, cents: number) => withPercent(cents, promoOf.get(store as StoreId) ?? null);
 const valueItems = rows.map((r) => ({ id: r.product.id, name: r.product.name, kind: r.product.kind, unit: r.unit, currency: r.product.currency }));
 const best = bestValue(valueItems);
 const bestKind = bestOfKind(valueItems); // product id → how many of its type were compared
@@ -28,7 +34,7 @@ const cols = (Object.keys(STORES) as StoreId[]).filter((s) => sold.has(s));
 const isMine = (s: StoreId) => myStores != null && myStores.has(s); // marked only when the visitor picked some
 // The lowest price that can honestly be compared (recent, same currency, same size), in any store.
 const lowest = (r: (typeof rows)[number]) => {
-  const ps = r.listings.filter((l) => l.comparable).map((l) => l.lastOk!.priceCents!);
+  const ps = r.listings.filter((l) => l.comparable).map((l) => paid(l.listing.store, l.lastOk!.priceCents!));
   return ps.length ? Math.min(...ps) : null;
 };
 // Grouped by type ("Arroz", "Pulpa de tomate"): the brands of one thing next to each other.
@@ -71,6 +77,22 @@ const steps = [
   </section>
 
   {rows.length > 0 && <div class="mb-3 md:max-w-md"><MyStores selected={myStores} back="productos" /></div>}
+  {rows.length > 0 && promos.length > 0 && (
+    <div class="mb-3 rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm shadow-sm md:max-w-2xl" data-testid="promo-day">
+      <form method="post" action="/preferencias" class="flex flex-wrap items-center gap-2">
+        <input type="hidden" name="kind" value="day" />
+        <input type="hidden" name="back" value="productos" />
+        <label for="shop-day" class="font-medium text-stone-700">Precios con promo para</label>
+        <select id="shop-day" name="day" data-day class="h-9 rounded-lg border border-stone-300 bg-white px-2">
+          {dayOptions(today).map((o) => <option value={o.value} selected={o.iso === shopDay}>{o.label}</option>)}
+        </select>
+        <noscript><button class="rounded-lg border border-stone-300 px-3 py-1">Ver</button></noscript>
+      </form>
+      <p class="mt-1.5 text-stone-600">
+        {dayPromos.length ? <>Ese día: {dayPromos.map((p, i) => <>{i > 0 && ' · '}<strong class="font-medium text-stone-800">{storeLabel(p.store)}</strong> {promoText(p, false)}</>)}. El verde ya cuenta la promo.</> : 'Ese día no hay promociones.'}
+      </p>
+    </div>
+  )}
   {rows.length > 0 && (
     <div class="sticky top-14 z-20 -mx-4 mb-4 space-y-3 border-b border-stone-200/70 bg-stone-100/95 px-4 py-3 backdrop-blur md:static md:mx-0 md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
       <div class="flex flex-col gap-3 md:flex-row md:items-start">
@@ -136,10 +158,13 @@ const steps = [
                     const base = 'px-3 py-3 text-right align-top tabular-nums';
                     if (!l) return <td class={`${base} text-stone-300`} data-store={s} data-label={STORES[s].name} data-empty><span aria-label="no lo vende">—</span></td>;
                     if (!c) return <td class={`${base} text-xs text-amber-700`} data-store={s} data-label={STORES[s].name}>{l.last ? '⚠ error' : 'sin leer'}</td>;
-                    const cheap = l.comparable && c.priceCents === low;
+                    const promo = promoOf.get(s) ?? null;
+                    const withPromo = paid(s, c.priceCents!);
+                    const cheap = l.comparable && withPromo === low;
                     return (
                       <td class={`${base} ${cheap ? '' : l.comparable ? 'text-stone-800' : 'text-stone-400'}`} data-store={s} data-label={STORES[s].name} data-cheapest={cheap ? '' : undefined}>
-                        <span class={cheap ? 'cmp-cheap inline-block rounded-md px-1.5 py-0.5' : 'inline-block px-1.5 py-0.5'}>{cheap && <span class="sr-only">El más barato: </span>}{formatCents(c.priceCents!, c.currency!)}</span>
+                        <span class={cheap && !promo ? 'cmp-cheap inline-block rounded-md px-1.5 py-0.5' : 'inline-block px-1.5 py-0.5'}>{cheap && !promo && <span class="sr-only">El más barato: </span>}{formatCents(c.priceCents!, c.currency!)}</span>
+                        {promo && <span class={`mt-0.5 block text-xs font-medium ${cheap ? 'cmp-cheap rounded-md px-1.5 py-0.5' : 'px-1.5 text-emerald-700'}`} data-testid="promo-price">{cheap && <span class="sr-only">El más barato: </span>}{formatCents(withPromo, c.currency!)} <span class="font-normal">con {promo.payment}</span></span>}
                         {l.sizeMismatch ? <span class="block text-[0.6875rem]">otro tamaño</span>
                           : !l.fresh ? <span class="block text-[0.6875rem]">del {shortDay(c.checkedOn)}</span>
                           : c.stock === 'out' && <span class="block text-[0.6875rem] text-amber-700">sin stock</span>}
@@ -158,7 +183,7 @@ const steps = [
     </div>
   )}
   <p class="mt-4 text-xs text-stone-500">
-    Solo se compara contra precios de los últimos 3 días y en la misma moneda. Precios públicos de cada sitio, leídos respetando su robots.txt.
+    Solo se compara contra precios de los últimos 3 días y en la misma moneda.{dayPromos.length > 0 && ' Con promo: el precio con el descuento, sin contar el tope (el tope se aplica al total de tu lista). El precio por kilo o litro y la ★ van sin promo.'} Precios públicos de cada sitio, leídos respetando su robots.txt.
   </p>
 
   <section class="mt-12 grid gap-8 lg:grid-cols-[1fr_22rem]">
@@ -187,6 +212,8 @@ const steps = [
 </Base>
 
 <script>
+  // Choosing the day reloads the prices with that day's promos.
+  document.querySelector<HTMLSelectElement>('[data-day]')?.addEventListener('change', (e) => (e.target as HTMLSelectElement).form!.requestSubmit());
   // Filters the comparison as you type: by name, brand, size or type (accents and case ignored).
   const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   const input = document.querySelector<HTMLInputElement>('[data-search]');

@@ -48,6 +48,21 @@ export function shoppingDay(today: string, wanted: number | null): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** Today and the six days after it, for "compro: …" (value = weekday; '' = today). */
+export function dayOptions(today: string): { value: string; iso: string; label: string }[] {
+  const fmt = new Intl.DateTimeFormat('es-UY', { weekday: 'long', day: 'numeric', timeZone: 'UTC' });
+  return [0, 1, 2, 3, 4, 5, 6].map((n) => {
+    const d = new Date(`${today}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + n);
+    return { value: n === 0 ? '' : String(d.getUTCDay()), iso: d.toISOString().slice(0, 10), label: n === 0 ? `hoy, ${fmt.format(d)}` : fmt.format(d) };
+  });
+}
+
+/** A shelf price with a percent off, as the cashier would charge it (before any cap). */
+export function withPercent(cents: number, p: Promo | null): number {
+  return p ? Math.round((cents * (100 - p.percent)) / 100) : cents;
+}
+
 export function appliesOn(p: Promo, day: string): boolean {
   return p.days.includes(weekday(day)) && (!p.until || day <= p.until);
 }

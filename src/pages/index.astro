@@ -10,7 +10,7 @@ import { formatCents } from '../lib/money';
 import { loadPrefs } from '../lib/prefs';
 import { lastCheckDay, loadDashboard } from '../lib/queries';
 import { computeBasket, MAX_QTY } from '../lib/shopper';
-import { appliesOn, currentPromos, promosOn, promoText, shoppingDay, storeLabel } from '../lib/promos';
+import { appliesOn, currentPromos, dayOptions, promosOn, promoText, shoppingDay, storeLabel } from '../lib/promos';
 
 Astro.response.headers.set('Cache-Control', 'private, no-store'); // depends on the visitor's cookies
 const db = getDb();
@@ -55,14 +55,7 @@ const whereText = where.length > 1 ? `${where.slice(0, -1).join(', ')} y ${where
 const anyDone = lines.some((l) => done.has(l.id));
 const addable = rows.filter((r) => !list.has(r.product.id));
 const example = rows.filter((r) => r.cheapest && r.product.currency === 'UYU').slice(0, 5);
-const dayFmt = new Intl.DateTimeFormat('es-UY', { weekday: 'long', day: 'numeric', timeZone: 'UTC' });
-// Today and the six days after it, by weekday (that's what a promo goes by).
-const dayOptions = [0, 1, 2, 3, 4, 5, 6].map((n) => {
-  const d = new Date(`${today}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  const iso = d.toISOString().slice(0, 10);
-  return { value: n === 0 ? '' : String(d.getUTCDay()), iso, label: n === 0 ? `hoy, ${dayFmt.format(d)}` : dayFmt.format(d) };
-});
+
 const small = 'min-h-10 rounded-lg border border-stone-300 bg-white px-4 text-sm font-medium text-stone-700 shadow-sm hover:bg-stone-50';
 const pen = 'h-8 min-w-8 cursor-pointer rounded border border-current px-2 text-lg leading-none disabled:opacity-30';
 ---
@@ -78,7 +71,7 @@ const pen = 'h-8 min-w-8 cursor-pointer rounded border border-current px-2 text-
             <input type="hidden" name="back" value="lista" />
             <label for="shop-day">compro</label>
             <select id="shop-day" name="day" data-day class="cursor-pointer rounded bg-transparent underline decoration-dotted underline-offset-4">
-              {dayOptions.map((o) => <option value={o.value} selected={o.iso === shopDay}>{o.label}</option>)}
+              {dayOptions(today).map((o) => <option value={o.value} selected={o.iso === shopDay}>{o.label}</option>)}
             </select>
             <noscript><button class="underline">ok</button></noscript>
           </form>

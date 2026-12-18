@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { bestPromo, discountCents, promosOn, formatDays, parseDays, parsePromoForm, PromoError, promoText, shoppingDay, weekday, type Promo } from '../src/lib/promos';
+import { bestPromo, dayOptions, discountCents, promosOn, withPercent, formatDays, parseDays, parsePromoForm, PromoError, promoText, shoppingDay, weekday, type Promo } from '../src/lib/promos';
 
 const itau: Promo = { id: 1, store: 'revoltijo', percent: 10, days: [1, 2, 3], payment: 'Itaú débito', capCents: null, until: null };
 
@@ -45,6 +45,15 @@ describe('which promo and how much', () => {
     expect(discountCents(187300, { ...itau, capCents: 10000 })).toBe(10000);
     expect(discountCents(0, itau)).toBe(0);
     expect(discountCents(5000, null)).toBe(0);
+  });
+  test('price with the percent; the week of days to choose from', () => {
+    expect(withPercent(9900, itau)).toBe(8910);
+    expect(withPercent(4999, itau)).toBe(4499); // 44,991 → rounded
+    expect(withPercent(9900, null)).toBe(9900);
+    const week = dayOptions('2026-12-17');
+    expect(week.map((d) => d.value)).toEqual(['', '5', '6', '0', '1', '2', '3']);
+    expect(week[0].label).toBe('hoy, jueves 17');
+    expect(week[4]).toMatchObject({ iso: '2026-12-21', label: 'lunes 21' });
   });
   test('text', () => {
     expect(promoText(itau)).toBe('−10 % con Itaú débito (lun a mié)');

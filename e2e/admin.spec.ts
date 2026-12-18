@@ -177,6 +177,15 @@ test('a promo on the shopping day changes where to buy; other days it does not',
   await expect(v.getByTestId('group-promo')).toContainText('Pagá con Itaú débito: −10 %');
   await expect(v.getByTestId('group-promo')).toContainText('−$ 20,50');
   await expect(v.getByTestId('total')).toContainText('$ 184,50');
+  // Productos keeps the same day: Disco's yerba shows the promo price, and it is now the cheapest.
+  await v.goto('/productos');
+  await expect(v.getByTestId('promo-day')).toContainText('Disco −10 % con Itaú débito');
+  const yerba = v.getByTestId('product-row').filter({ hasText: 'Yerba Canarias 1 kg' });
+  await expect(yerba.locator('[data-store="disco"]').getByTestId('promo-price')).toContainText('$ 184,50 con Itaú débito');
+  await expect(yerba.locator('[data-store="disco"]')).toHaveAttribute('data-cheapest', '');
+  await v.getByLabel('Precios con promo para').selectOption('');
+  await expect(v.getByTestId('promo-day')).toContainText('Ese día no hay promociones.');
+  await expect(yerba.locator('[data-store="eldorado"]')).toHaveAttribute('data-cheapest', '');
   await visitor.close();
 
   await page.goto('/admin');
