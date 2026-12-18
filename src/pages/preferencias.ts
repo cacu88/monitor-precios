@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { getDb } from '../db';
 import { loadPrefs, savePref } from '../lib/prefs';
-import { applyItemOp, MAX_QTY, serializeList, serializeMyStores } from '../lib/shopper';
+import { applyItemOp, MAX_QTY, parseDay, serializeList, serializeMyStores } from '../lib/shopper';
 
 // Saves a visitor's choices (form POST; Astro's checkOrigin rejects cross-site forms) and goes back.
 // Only two pages can be returned to: never an arbitrary URL.
@@ -26,6 +26,8 @@ export const POST: APIRoute = async ({ request, cookies, redirect, url }) => {
     }
     await savePref(getDb, cookies, 'list', serializeList(list), secure);
     await savePref(getDb, cookies, 'done', '', secure);
+  } else if (form.get('kind') === 'day') {
+    await savePref(getDb, cookies, 'day', String(parseDay(String(form.get('day'))) ?? ''), secure);
   } else if (form.get('kind') === 'item') {
     const before = await loadPrefs(getDb(), cookies);
     const after = applyItemOp(before, String(form.get('op')));

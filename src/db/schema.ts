@@ -131,3 +131,19 @@ export const catalog = sqliteTable(
     seenOn: text('seen_on').notNull(), // last refresh that listed it
   },
 );
+
+/** Store-wide discounts the owner can use ("10 % con Itaú débito, lunes a miércoles"). */
+export const promos = sqliteTable(
+  'promos',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    store: text('store').notNull(),
+    percent: integer('percent').notNull(), // 1–90
+    days: text('days').notNull(), // weekdays it applies, "1,2,3" (0 = Sunday)
+    payment: text('payment').notNull(), // how to pay: "Itaú débito"
+    capCents: integer('cap_cents'), // most it takes off one purchase; null = no cap
+    until: text('until'), // last day, YYYY-MM-DD; null = until removed
+    createdAt: createdAt(),
+  },
+  (t) => [check('promos_percent_ck', sql`${t.percent} between 1 and 90`), index('promos_store_idx').on(t.store)],
+);

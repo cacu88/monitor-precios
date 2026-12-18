@@ -238,3 +238,11 @@ z-index: a crossed-out row is translucent (stacking context) and covered it.
 
 ## 2026-12-17 — prod:remove-listings
 - `scripts/remove-listings.ts <file>` ([{ name, store }]): shows each store with its last check, asks for QUITAR, deletes the listings with their checks and alerts in one transaction. For stores that list a product but no longer sell it (page without a price).
+
+## 2026-12-17 — Aisles over types
+- `src/lib/categories.ts`: types map to aisles (Almacén, Lácteos, Fiambrería, Carnes, Panadería, Limpieza e higiene, Otros); cheese "(por kg)" is deli. Productos shows the aisle as a dark heading with its types under it; the chips are the aisles (with counts), and search also matches the aisle.
+
+## 2026-12-17 — Promotions and the shopping day
+- Table `promos` (migration 0007): store, percent 1–90, weekdays, payment ("Itaú débito"), optional cap per purchase, optional last day. Admin → "Promociones" adds/removes them.
+- The list has "compro: hoy / viernes 18 / …" (cookie `dia_de_compra`; the owner's in settings `my_day`). Per item, the best percent of the day decides where it is cheapest; per store, the promo that takes the most off that subtotal (cap included) is applied. If a cap makes the split cost the same or more than one store with everything, everything goes to that store. The list only shows promos of the chosen day in my stores. Groups show "Pagá con … : −N %" and the amount; the total says how much is promo discount; "Si comprás todo en una sola tienda" shows totals after the promo.
+- Deploy order: `bun run prod:migrate` BEFORE pushing (the pages read the new table).

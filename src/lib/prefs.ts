@@ -3,7 +3,7 @@ import { eq, inArray } from 'drizzle-orm';
 import type { Db } from '../db';
 import { settings } from '../db/schema';
 import { isAdmin } from './auth';
-import { DONE_COOKIE, LIST_COOKIE, parseDone, parseList, parseMyStores, serializeList, serializeMyStores, STORES_COOKIE, writeCookie } from './shopper';
+import { DAY_COOKIE, DONE_COOKIE, LIST_COOKIE, parseDay, parseDone, parseList, parseMyStores, serializeList, serializeMyStores, STORES_COOKIE, writeCookie } from './shopper';
 
 // "Mis tiendas" and the shopping list. Visitors: cookies of their browser. The logged-in owner:
 // the settings table, so every device shows the same. Same text format in both places.
@@ -12,6 +12,7 @@ const PREFS = {
   stores: { cookie: STORES_COOKIE, key: 'my_stores', clean: (raw?: string) => serializeMyStores(parseMyStores(raw) ?? []) },
   list: { cookie: LIST_COOKIE, key: 'my_list', clean: (raw?: string) => serializeList(parseList(raw)) },
   done: { cookie: DONE_COOKIE, key: 'my_done', clean: (raw?: string) => [...parseDone(raw)].join(',') },
+  day: { cookie: DAY_COOKIE, key: 'my_day', clean: (raw?: string) => String(parseDay(raw) ?? '') },
 };
 type Kind = keyof typeof PREFS;
 
@@ -30,12 +31,12 @@ async function ownerValue(db: Db, cookies: AstroCookies, kind: Kind, saved: Map<
 /** `synced` = read from the database (logged-in owner), not from this browser. */
 export async function loadPrefs(db: Db, cookies: AstroCookies) {
   if (!isAdmin(cookies)) {
-    return { myStores: parseMyStores(cookies.get(STORES_COOKIE)?.value), list: parseList(cookies.get(LIST_COOKIE)?.value), done: parseDone(cookies.get(DONE_COOKIE)?.value), synced: false };
+    return { myStores: parseMyStores(cookies.get(STORES_COOKIE)?.value), list: parseList(cookies.get(LIST_COOKIE)?.value), done: parseDone(cookies.get(DONE_COOKIE)?.value), day: parseDay(cookies.get(DAY_COOKIE)?.value), synced: false };
   }
   const rows = await db.select().from(settings).where(inArray(settings.key, Object.values(PREFS).map((p) => p.key)));
   const saved = new Map(rows.map((r) => [r.key, r.value]));
-  const [stores, list, done] = await Promise.all((['stores', 'list', 'done'] as const).map((k) => ownerValue(db, cookies, k, saved)));
-  return { myStores: parseMyStores(stores), list: parseList(list), done: parseDone(done), synced: true };
+  const [stores, list, done, day] = await Promise.all((['stores', 'list', 'done', 'day'] as const).map((k) => ownerValue(db, cookies, k, saved)));
+  return { myStores: parseMyStores(stores), list: parseList(list), done: parseDone(done), day: parseDay(day), synced: true };
 }
 
 /** Always in this browser's cookie; also in the database for the owner (it survives the session's end). */

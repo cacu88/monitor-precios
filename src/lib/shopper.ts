@@ -1,5 +1,6 @@
 import type { AstroCookies } from 'astro';
 import type { ListingStatus, ProductSummary } from './dashboard';
+import { bestPromo, discountCents, type Promo } from './promos';
 import { isStoreId, STORES, type StoreId } from './stores';
 
 // Each visitor's own choices: which stores they can buy at, and their shopping list. Pure
@@ -8,6 +9,7 @@ import { isStoreId, STORES, type StoreId } from './stores';
 export const STORES_COOKIE = 'mis_tiendas';
 export const LIST_COOKIE = 'mi_lista';
 export const DONE_COOKIE = 'mis_tachados';
+export const DAY_COOKIE = 'dia_de_compra';
 export const MAX_QTY = 99;
 const MAX_ITEMS = 200;
 const YEAR = 60 * 60 * 24 * 365;
@@ -49,6 +51,11 @@ export function parseDone(raw: string | undefined): Set<number> {
   return new Set((raw ?? '').slice(0, 4096).split(',', MAX_ITEMS).filter((s) => /^[1-9]\d{0,8}$/.test(s)).map(Number));
 }
 
+/** The weekday the shopping is planned for ("1" = Monday, 0 = Sunday); null = today. */
+export function parseDay(raw: string | undefined): number | null {
+  return raw && /^[0-6]$/.test(raw) ? Number(raw) : null;
+}
+
 export type ListState = { list: Map<number, number>; done: Set<number> };
 
 /** One tap on the list, "tick:12". Returns the new state, or null for anything unknown. */
@@ -80,12 +87,14 @@ export function writeCookie(cookies: AstroCookies, name: string, value: string, 
 }
 
 export type BasketItem = { summary: ProductSummary; qty: number };
-export type StoreTotal = { store: StoreId; name: string; totalCents: number; missing: string[] };
+// subtotal: shelf prices; discount: the store's promo of the shopping day; total: what's paid.
+export type StoreTotal = { store: StoreId; name: string; subtotalCents: number; discountCents: number; totalCents: number; promo: Promo | null; missing: string[] };
+export type StoreGroup = { store: StoreId; name: string; subtotalCents: number; discountCents: number; promo: Promo | null; items: { id: number; name: string; qty: number; cents: number }[] };
 export type Basket = {
   items: BasketItem[];
   stores: StoreTotal[]; // one per store of mine that has at least one item, cheapest complete first
   bestSingle: StoreTotal | null; // cheapest store that has everything
-  split: { totalCents: number; byStore: { store: StoreId; name: string; items: { id: number; name: string; qty: number; cents: number }[] }[]; missing: string[] };
+  split: { totalCents: number; discountCents: number; byStore: StoreGroup[]; missing: string[] };
   savingsCents: number | null; // bestSingle − split (buying each thing where it's cheapest)
   otherCurrency: string[]; // products priced in another currency: left out of the totals
 };
@@ -95,8 +104,10 @@ const price = (s: ListingStatus) => s.lastOk!.priceCents!;
 /**
  * Totals for a list, using only fresh prices in my stores (summary.mine, already filtered).
  * A store missing an item is shown with what's missing and never chosen as "everything here".
+ * promoFor gives each store's promo on the shopping day: where each thing is cheapest is decided
+ * with that percent taken off (the cap is only applied to the totals, it can't move an item).
  */
-export function computeBasket(summaries: ProductSummary[], list: Map<number, number>): Basket {
+export function computeBasket(summaries: ProductSummary[], list: Map<number, number>, promosFor: (store: StoreId) => Promo[] = () => []): Basket {
   const items: BasketItem[] = [];
   const otherCurrency: string[] = [];
   for (const summary of summaries) {
@@ -105,39 +116,65 @@ export function computeBasket(summaries: ProductSummary[], list: Map<number, num
     if (summary.product.currency !== 'UYU') otherCurrency.push(summary.product.name);
     else items.push({ summary, qty });
   }
+  const promos = new Map<StoreId, Promo[]>();
+  const promosOf = (store: StoreId) => promos.get(store) ?? promos.set(store, promosFor(store)).get(store)!;
+  // Per item, the best percent of the day decides (integers: equal prices stay equal).
+  const effective = (s: ListingStatus) => price(s) * (100 - (bestPromo(promosOf(s.listing.store as StoreId))?.percent ?? 0));
+  const withPromo = (store: StoreId, subtotalCents: number) => {
+    const promo = bestPromo(promosOf(store), subtotalCents);
+    const discount = discountCents(subtotalCents, promo);
+    return { promo, discountCents: discount };
+  };
 
   const storeIds = new Set(items.flatMap((i) => i.summary.mine.map((s) => s.listing.store)));
   const stores: StoreTotal[] = [...storeIds].filter(isStoreId).map((store) => {
-    let totalCents = 0;
+    let subtotalCents = 0;
     const missing: string[] = [];
     for (const { summary, qty } of items) {
       const s = summary.mine.find((m) => m.listing.store === store);
-      if (s) totalCents += price(s) * qty;
+      if (s) subtotalCents += price(s) * qty;
       else missing.push(summary.product.name);
     }
-    return { store, name: STORES[store].name, totalCents, missing };
+    const { promo, discountCents: discount } = withPromo(store, subtotalCents);
+    return { store, name: STORES[store].name, subtotalCents, discountCents: discount, totalCents: subtotalCents - discount, promo, missing };
   });
   stores.sort((a, b) => a.missing.length - b.missing.length || a.totalCents - b.totalCents);
   const bestSingle = stores.find((s) => s.missing.length === 0) ?? null;
 
-  const byStore = new Map<StoreId, Basket['split']['byStore'][number]>();
+  const byStore = new Map<StoreId, StoreGroup>();
   const missing: string[] = [];
-  let totalCents = 0;
   for (const { summary, qty } of items) {
-    // On a tie, the store that has everything wins: no second trip for the same money.
-    const tied = bestSingle && summary.mine.find((m) => m.listing.store === bestSingle.store && summary.cheapest && price(m) === price(summary.cheapest));
-    const c = tied || summary.cheapest;
-    if (!c || !isStoreId(c.listing.store)) {
+    const options = summary.mine.filter((m) => isStoreId(m.listing.store));
+    // Cheapest after the day's promo; on a tie the store that has everything wins (no second
+    // trip for the same money), then the lower shelf price.
+    const c = options.sort((a, b) => effective(a) - effective(b) || Number(b.listing.store === bestSingle?.store) - Number(a.listing.store === bestSingle?.store) || price(a) - price(b))[0];
+    if (!c) {
       missing.push(summary.product.name);
       continue;
     }
-    const store = c.listing.store;
-    const group = byStore.get(store) ?? { store, name: STORES[store].name, items: [] };
+    const store = c.listing.store as StoreId;
+    const group = byStore.get(store) ?? { store, name: STORES[store].name, subtotalCents: 0, discountCents: 0, promo: null, items: [] };
     group.items.push({ id: summary.product.id, name: summary.product.name, qty, cents: price(c) * qty });
+    group.subtotalCents += price(c) * qty;
     byStore.set(store, group);
-    totalCents += price(c) * qty;
   }
-  const split = { totalCents, byStore: [...byStore.values()].sort((a, b) => b.items.length - a.items.length), missing };
+  for (const g of byStore.values()) Object.assign(g, withPromo(g.store, g.subtotalCents));
+  let groups = [...byStore.values()].sort((a, b) => b.items.length - a.items.length);
+  // A capped promo can pull items to a store and then stop paying off: if one store with
+  // everything comes out cheaper (or the same), that's the recommendation.
+  const splitTotal = groups.reduce((n, g) => n + g.subtotalCents - g.discountCents, 0);
+  if (bestSingle && missing.length === 0 && groups.length && bestSingle.totalCents <= splitTotal && !(groups.length === 1 && groups[0].store === bestSingle.store)) {
+    const store = bestSingle.store;
+    const one: StoreGroup = { store, name: bestSingle.name, subtotalCents: bestSingle.subtotalCents, discountCents: bestSingle.discountCents, promo: bestSingle.promo, items: [] };
+    for (const { summary, qty } of items) {
+      const s = summary.mine.find((m) => m.listing.store === store)!;
+      one.items.push({ id: summary.product.id, name: summary.product.name, qty, cents: price(s) * qty });
+    }
+    groups = [one];
+  }
+  const discount = groups.reduce((n, g) => n + g.discountCents, 0);
+  const totalCents = groups.reduce((n, g) => n + g.subtotalCents, 0) - discount;
+  const split = { totalCents, discountCents: discount, byStore: groups, missing };
   const savingsCents = bestSingle && missing.length === 0 ? bestSingle.totalCents - totalCents : null;
   return { items, stores, bestSingle, split, savingsCents, otherCurrency };
 }

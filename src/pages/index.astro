@@ -10,21 +10,29 @@ import { formatCents } from '../lib/money';
 import { loadPrefs } from '../lib/prefs';
 import { lastCheckDay, loadDashboard } from '../lib/queries';
 import { computeBasket, MAX_QTY } from '../lib/shopper';
+import { appliesOn, currentPromos, promosOn, promoText, shoppingDay, storeLabel } from '../lib/promos';
 
 Astro.response.headers.set('Cache-Control', 'private, no-store'); // depends on the visitor's cookies
 const db = getDb();
 const today = todayInMontevideo();
-const { myStores, list, done, synced } = await loadPrefs(db, Astro.cookies);
-const [rows, last] = await Promise.all([loadDashboard(db, today, myStores), lastCheckDay(db)]);
-const basket = computeBasket(rows, list);
+const { myStores, list, done, day, synced } = await loadPrefs(db, Astro.cookies);
+const [rows, last, promos] = await Promise.all([loadDashboard(db, today, myStores), lastCheckDay(db), currentPromos(db, today)]);
+// The day she'll shop: each store's promo of that day is taken off before choosing where to buy.
+const shopDay = shoppingDay(today, day);
+const basket = computeBasket(rows, list, (store) => promosOn(promos, store, shopDay));
+// Only what applies that day in my stores; other days' promos would read as a discount she won't get.
+const dayPromos = promos.filter((p) => appliesOn(p, shopDay) && (!myStores || myStores.has(p.store as never)));
 const { split, bestSingle } = basket;
 const money = (c: number) => formatCents(c, 'UYU');
 
 type Line = { id: number; name: string; qty: number; price: string | null };
-const groups: { title: string; store?: string; subtotal?: string; lines: Line[] }[] = split.byStore.map((g) => ({
+type Group = { title: string; store?: string; subtotal?: string; promo?: string; discount?: string; lines: Line[] };
+const groups: Group[] = split.byStore.map((g) => ({
   title: `Comprar en ${g.name}`,
   store: g.name,
-  subtotal: money(g.items.reduce((sum, i) => sum + i.cents, 0)),
+  subtotal: money(g.subtotalCents),
+  promo: g.promo && g.discountCents > 0 ? `Pagá con ${g.promo.payment}: −${g.promo.percent} %${g.promo.capCents != null && g.discountCents >= g.promo.capCents ? ` (tope ${money(g.promo.capCents)})` : ''}` : undefined,
+  discount: g.discountCents > 0 ? `−${money(g.discountCents)}` : undefined,
   lines: g.items.map((i) => ({ id: i.id, name: i.name, qty: i.qty, price: money(i.cents) })),
 }));
 const placed = new Set(split.byStore.flatMap((g) => g.items.map((i) => i.id)));
@@ -47,7 +55,14 @@ const whereText = where.length > 1 ? `${where.slice(0, -1).join(', ')} y ${where
 const anyDone = lines.some((l) => done.has(l.id));
 const addable = rows.filter((r) => !list.has(r.product.id));
 const example = rows.filter((r) => r.cheapest && r.product.currency === 'UYU').slice(0, 5);
-const dateText = new Intl.DateTimeFormat('es-UY', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${today}T12:00:00Z`));
+const dayFmt = new Intl.DateTimeFormat('es-UY', { weekday: 'long', day: 'numeric', timeZone: 'UTC' });
+// Today and the six days after it, by weekday (that's what a promo goes by).
+const dayOptions = [0, 1, 2, 3, 4, 5, 6].map((n) => {
+  const d = new Date(`${today}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  const iso = d.toISOString().slice(0, 10);
+  return { value: n === 0 ? '' : String(d.getUTCDay()), iso, label: n === 0 ? `hoy, ${dayFmt.format(d)}` : dayFmt.format(d) };
+});
 const small = 'min-h-10 rounded-lg border border-stone-300 bg-white px-4 text-sm font-medium text-stone-700 shadow-sm hover:bg-stone-50';
 const pen = 'h-8 min-w-8 cursor-pointer rounded border border-current px-2 text-lg leading-none disabled:opacity-30';
 ---
@@ -58,8 +73,21 @@ const pen = 'h-8 min-w-8 cursor-pointer rounded border border-current px-2 text-
       <div class="sheet-body">
         <header class="sheet-text flex flex-wrap items-baseline justify-between gap-x-4">
           <h1 class="sheet-title">Lista de compras</h1>
-          <p>{dateText}</p>
+          <form method="post" action="/preferencias" class="flex items-baseline gap-1">
+            <input type="hidden" name="kind" value="day" />
+            <input type="hidden" name="back" value="lista" />
+            <label for="shop-day">compro</label>
+            <select id="shop-day" name="day" data-day class="cursor-pointer rounded bg-transparent underline decoration-dotted underline-offset-4">
+              {dayOptions.map((o) => <option value={o.value} selected={o.iso === shopDay}>{o.label}</option>)}
+            </select>
+            <noscript><button class="underline">ok</button></noscript>
+          </form>
         </header>
+        {dayPromos.length > 0 && (
+          <p class="sheet-text opacity-70" data-testid="promos">
+            Promos de ese día: {dayPromos.map((p, i) => <>{i > 0 && ' · '}{storeLabel(p.store)} {promoText(p, false)}</>)}
+          </p>
+        )}
         {where.length > 0 && (
           <p class="sheet-text" data-testid="where">
             {where.length === 1 ? <>Lo más barato: todo en <strong>{whereText}</strong>.</> : <>Comprá en <strong>{whereText}</strong> para pagar menos.</>}
@@ -85,6 +113,7 @@ const pen = 'h-8 min-w-8 cursor-pointer rounded border border-current px-2 text-
           {groups.map((g) => (
             <section data-testid="store-group">
               <h2 class="sheet-text flex items-baseline justify-between gap-3"><span class="sheet-store">{g.title}</span>{g.subtotal && <span class="tabular-nums opacity-70">{g.subtotal}</span>}</h2>
+              {g.promo && <p class="sheet-text flex justify-between gap-3 text-emerald-800" data-testid="group-promo"><span>{g.promo}</span><span class="tabular-nums">{g.discount}</span></p>}
               <ul>
                 {g.lines.map((l) => {
                   const isDone = done.has(l.id);
@@ -138,6 +167,7 @@ const pen = 'h-8 min-w-8 cursor-pointer rounded border border-current px-2 text-
         {placed.size > 0 && (
           <div class="sheet-text" data-testid="total">
             <p class="flex justify-between gap-3 text-[1.625rem]"><span>Total</span><span class="tabular-nums underline decoration-double underline-offset-4">{money(split.totalCents)}</span></p>
+            {split.discountCents > 0 && <p>Ya con {money(split.discountCents)} de descuento por promociones.</p>}
             {basket.savingsCents != null && basket.savingsCents > 0 && <p>Ahorrás {money(basket.savingsCents)} frente a comprar todo en {bestSingle!.name}.</p>}
           </div>
         )}
@@ -163,6 +193,7 @@ const pen = 'h-8 min-w-8 cursor-pointer rounded border border-current px-2 text-
                 <span class="shrink-0">{s.name}{s === bestSingle && <span class="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">la más barata con todo</span>}</span>
                 <span class="text-right font-medium tabular-nums">
                   {money(s.totalCents)}
+                  {s.promo && s.discountCents > 0 && <span class="block text-xs font-normal text-emerald-700">{promoText(s.promo, false)}</span>}
                   {s.missing.length > 0 && <span class="block text-xs font-normal text-amber-700">le {s.missing.length === 1 ? 'falta' : 'faltan'}: {s.missing.join(', ')}</span>}
                 </span>
               </li>
@@ -173,7 +204,7 @@ const pen = 'h-8 min-w-8 cursor-pointer rounded border border-current px-2 text-
       )}
       <p class="text-xs text-stone-500">
         {lines.length > 0 && 'Tocá un producto para cambiar la cantidad, quitarlo o ver sus precios. '}
-        {last && <>Precios del {shortDay(last.day)}{last.day === today && ' (hoy)'}, sin envío ni promociones. </>}
+        {last && <>Precios del {shortDay(last.day)}{last.day === today && ' (hoy)'}, sin envío{promos.length ? ', con las promociones del día que elegís' : ' ni promociones'}. </>}
         {synced ? 'La lista es la misma en todos los dispositivos donde entraste como administrador.' : 'La lista queda guardada en este navegador.'}
         {' '}<a href="/productos#como-funciona" class="underline underline-offset-2 hover:text-stone-900">Cómo funciona</a>
       </p>
@@ -256,4 +287,10 @@ const pen = 'h-8 min-w-8 cursor-pointer rounded border border-current px-2 text-
     input.closest('form')!.querySelector<HTMLButtonElement>('li[data-name]:not([hidden]) button')?.click();
   });
   prepare(document);
+  // Choosing the shopping day reloads the list with that day's promos.
+  // Listened on the document: the notebook (and this select) is replaced after every change.
+  document.addEventListener('change', (e) => {
+    const select = e.target as HTMLSelectElement;
+    if (select.matches('[data-day]')) select.form!.requestSubmit();
+  });
 </script>

@@ -64,6 +64,38 @@ describe('cookies', () => {
   });
 });
 
+describe('computeBasket with a promo', () => {
+  const promo = (store: string, percent: number, capCents: number | null = null) => (s: string) => (s === store ? [{ id: 1, store, percent, days: [1], payment: 'Itaú débito', capCents, until: null }] : []);
+  test('the percent can move an item to the store with the promo', () => {
+    // Yerba: revoltijo 210, eldorado 195. With 10 % off at revoltijo it's 189 there.
+    const b = computeBasket(summaries(new Set(['revoltijo', 'eldorado'])), new Map([[2, 1]]), promo('revoltijo', 10));
+    expect(b.split.byStore.map((g) => g.store)).toEqual(['revoltijo']);
+    expect(b.split.byStore[0]).toMatchObject({ subtotalCents: 21000, discountCents: 2100 });
+    expect(b.split.totalCents).toBe(18900);
+    expect(b.split.discountCents).toBe(2100);
+    expect(b.stores.find((s) => s.store === 'revoltijo')).toMatchObject({ subtotalCents: 21000, discountCents: 2100, totalCents: 18900 });
+  });
+  test('a small percent does not; the cap limits the totals', () => {
+    const b = computeBasket(summaries(new Set(['revoltijo', 'eldorado'])), new Map([[2, 1]]), promo('revoltijo', 5));
+    expect(b.split.byStore.map((g) => g.store)).toEqual(['eldorado']); // 199,50 > 195
+    const capped = computeBasket(summaries(new Set(['revoltijo', 'eldorado'])), new Map([[1, 2], [2, 1]]), promo('revoltijo', 10, 500));
+    expect(capped.stores.find((s) => s.store === 'revoltijo')).toMatchObject({ subtotalCents: 31800, discountCents: 500, totalCents: 31300 });
+  });
+  test('when the cap stops paying off, one store with everything wins', () => {
+    // 30 % at revoltijo pulls arroz (54 → 37,80) and yerba (210 → 147); capped at $ 10 the two
+    // cost 264 − 10 = 254 there, and eldorado has both for 67 + 195 = 262… revoltijo still wins.
+    // With a $ 1 cap: 263 at revoltijo > 262 at eldorado, so everything goes to eldorado.
+    const b = computeBasket(summaries(new Set(['revoltijo', 'eldorado'])), new Map([[1, 1], [2, 1]]), promo('revoltijo', 30, 100));
+    expect(b.bestSingle?.store).toBe('eldorado');
+    expect(b.split.byStore.map((g) => g.store)).toEqual(['eldorado']);
+    expect(b.split.totalCents).toBe(26200);
+    expect(b.savingsCents).toBe(0);
+    const ok = computeBasket(summaries(new Set(['revoltijo', 'eldorado'])), new Map([[1, 1], [2, 1]]), promo('revoltijo', 30, 1000));
+    expect(ok.split.byStore.map((g) => g.store)).toEqual(['revoltijo']);
+    expect(ok.split.totalCents).toBe(25400);
+  });
+});
+
 describe('computeBasket', () => {
   test('per store totals, cheapest split and savings, in my stores only', () => {
     const b = computeBasket(summaries(new Set(['revoltijo', 'eldorado'])), new Map([[1, 2], [2, 1]]));

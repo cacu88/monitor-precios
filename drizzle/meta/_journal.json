@@ -50,6 +50,13 @@
       "when": 1797534856110,
       "tag": "0006_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797552011331,
+      "tag": "0007_promos",
+      "breakpoints": true
     }
   ]
 }

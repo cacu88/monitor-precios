@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ADMIN_PASSWORD } from './data';
+import { todayInMontevideo } from '../src/lib/dates';
 
 async function login(page: Page, password = ADMIN_PASSWORD) {
   await page.goto('/admin/login');
@@ -143,4 +144,43 @@ test("the owner's stores and list are the same on another device; visitors don't
   await expect(c.getByTestId('notebook')).toContainText('Todavía no hay nada anotado');
   await expect(c.getByText('guardada en este navegador')).toBeVisible();
   await Promise.all([pc.close(), phone.close(), visitor.close()]);
+});
+
+test('a promo on the shopping day changes where to buy; other days it does not', async ({ page, browser }) => {
+  // Two days from now, so the other tests (they shop today) never see it apply.
+  const d = new Date(`${todayInMontevideo()}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 2);
+  const weekday = d.getUTCDay();
+  await login(page);
+  const box = page.getByTestId('promos');
+  await box.locator('summary').click();
+  await box.getByLabel('Tienda').selectOption('disco');
+  await box.getByLabel('Descuento (%)').fill('10');
+  await box.getByLabel('Pagando con').fill('Itaú débito');
+  await box.getByRole('button', { name: 'Agregar promoción' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Marcá al menos un día.');
+  await box.getByText(['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][weekday], { exact: true }).click();
+  await box.getByRole('button', { name: 'Agregar promoción' }).click();
+  await expect(page.getByRole('status')).toHaveText('Promoción agregada.');
+  await expect(box.getByTestId('promo-row')).toContainText('Disco −10 % con Itaú débito');
+
+  const visitor = await browser.newContext();
+  const v = await visitor.newPage();
+  await v.goto('/');
+  await v.getByText('+ Anotar un producto').click();
+  await v.getByRole('button', { name: 'Anotar Yerba Canarias 1 kg' }).click();
+  await expect(v.getByTestId('where')).toContainText('El Dorado'); // today: $ 195 there, $ 205 at Disco
+  await expect(v.getByTestId('promos')).toHaveCount(0); // not a promo of today
+  await v.getByLabel('compro').selectOption(String(weekday));
+  await expect(v.getByTestId('promos')).toContainText('Disco −10 % con Itaú débito');
+  await expect(v.getByTestId('where')).toContainText('Disco'); // 205 − 10 % = 184,50
+  await expect(v.getByTestId('group-promo')).toContainText('Pagá con Itaú débito: −10 %');
+  await expect(v.getByTestId('group-promo')).toContainText('−$ 20,50');
+  await expect(v.getByTestId('total')).toContainText('$ 184,50');
+  await visitor.close();
+
+  await page.goto('/admin');
+  await page.getByTestId('promos').locator('summary').click();
+  await page.getByRole('button', { name: 'Borrar la promoción de Disco' }).click();
+  await expect(page.getByTestId('promos').locator('summary')).toHaveText('Promociones: ninguna vigente');
 });
