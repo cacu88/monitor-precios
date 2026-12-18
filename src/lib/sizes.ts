@@ -187,7 +187,7 @@ export function kindOf(p: { name: string; kind?: string | null }): string {
   return p.kind?.trim() || guessKind(p.name);
 }
 
-const foldKind = (k: string) => k.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
+export const foldKind = (k: string) => k.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 /** Cheapest per kg/L/u among products of the same type (any brand) → how many it beat + 1. */
 export function bestOfKind(items: { id: number; name: string; kind?: string | null; unit: UnitPrice | null; currency?: string }[]): Map<number, number> {

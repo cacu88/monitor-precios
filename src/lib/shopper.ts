@@ -10,8 +10,10 @@ export const STORES_COOKIE = 'mis_tiendas';
 export const LIST_COOKIE = 'mi_lista';
 export const DONE_COOKIE = 'mis_tachados';
 export const DAY_COOKIE = 'dia_de_compra';
+export const KEEP_COOKIE = 'no_cambiar'; // list items she doesn't want swapped
+export const SKIP_COOKIE = 'no_proponer'; // products never to propose as a swap
 export const MAX_QTY = 99;
-const MAX_ITEMS = 200;
+export const MAX_ITEMS = 200;
 const YEAR = 60 * 60 * 24 * 365;
 
 /** "revoltijo,eldorado" → those stores; missing, empty or nothing valid → null (= every store). */

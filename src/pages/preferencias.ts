@@ -1,11 +1,12 @@
 import type { APIRoute } from 'astro';
 import { getDb } from '../db';
 import { loadPrefs, savePref } from '../lib/prefs';
-import { applyItemOp, MAX_QTY, parseDay, serializeList, serializeMyStores } from '../lib/shopper';
+import { applyItemOp, MAX_ITEMS, MAX_QTY, parseDay, serializeList, serializeMyStores } from '../lib/shopper';
+import { parseSwapOp } from '../lib/swaps';
 
 // Saves a visitor's choices (form POST; Astro's checkOrigin rejects cross-site forms) and goes back.
 // Only two pages can be returned to: never an arbitrary URL.
-const BACK: Record<string, string> = { lista: '/', productos: '/productos' };
+const BACK: Record<string, string> = { lista: '/', productos: '/productos', ahorros: '/?ahorros=1#ahorros' };
 
 export const POST: APIRoute = async ({ request, cookies, redirect, url }) => {
   let form: FormData;
@@ -28,6 +29,28 @@ export const POST: APIRoute = async ({ request, cookies, redirect, url }) => {
     await savePref(getDb, cookies, 'done', '', secure);
   } else if (form.get('kind') === 'day') {
     await savePref(getDb, cookies, 'day', String(parseDay(String(form.get('day'))) ?? ''), secure);
+  } else if (form.get('kind') === 'swap') {
+    // "Buscar ahorros": accept a swap, or say what not to propose again.
+    const op = String(form.get('op'));
+    const before = await loadPrefs(getDb(), cookies);
+    const swap = parseSwapOp(op);
+    const mark = /^(keep|skip):(\d{1,9})$/.exec(op);
+    if (swap) {
+      if (before.list.has(swap.from)) {
+        const list = new Map(before.list);
+        list.delete(swap.from);
+        list.set(swap.to, Math.min((list.get(swap.to) ?? 0) + swap.qty, MAX_QTY));
+        await savePref(getDb, cookies, 'list', serializeList(list), secure);
+        if (before.done.has(swap.from)) await savePref(getDb, cookies, 'done', [...before.done].filter((d) => d !== swap.from).join(','), secure);
+      }
+    } else if (mark && Number(mark[2]) > 0) {
+      const kind = mark[1] as 'keep' | 'skip';
+      const set = new Set(before[kind]).add(Number(mark[2]));
+      await savePref(getDb, cookies, kind, [...set].slice(-MAX_ITEMS).join(','), secure);
+    } else if (op === 'reset:0') {
+      await savePref(getDb, cookies, 'keep', '', secure);
+      await savePref(getDb, cookies, 'skip', '', secure);
+    } else return new Response('Acción inválida', { status: 400 });
   } else if (form.get('kind') === 'item') {
     const before = await loadPrefs(getDb(), cookies);
     const after = applyItemOp(before, String(form.get('op')));

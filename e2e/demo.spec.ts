@@ -41,6 +41,17 @@ test('my stores (per visitor, in cookies)', async ({ page }) => {
   // The comparison still shows every store: El Dorado is still the cheapest overall.
   const yerba = page.getByTestId('product-row').filter({ hasText: 'Yerba Canarias' });
   await expect(yerba.locator('[data-cheapest]')).toHaveAttribute('data-store', 'eldorado');
+
+  // Only El Dorado: noting down offers just what El Dorado sells.
+  await box.locator('summary').click();
+  await box.getByLabel('Disco').uncheck();
+  await box.getByLabel('El Dorado').check();
+  await box.getByRole('button', { name: 'Guardar' }).click();
+  await page.goto('/');
+  await page.getByText('+ Anotar un producto').click();
+  await expect(page.getByRole('button', { name: 'Anotar Yerba Canarias 1 kg' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Anotar Arroz/ })).toHaveCount(0); // Disco only, or no store
+  await expect(page.getByTestId('not-here')).toContainText('no se venden en tus tiendas');
 });
 
 test('the notebook: add, quantity, cross out, remove; it survives a reload', async ({ page }) => {
@@ -124,4 +135,23 @@ test('/preferencias: odd input never errors or redirects away; pages that read c
 test('admin pages are closed without a session', async ({ page }) => {
   await page.goto('/admin');
   await expect(page).toHaveURL(/\/admin\/login$/);
+});
+
+test('"Buscar ahorros" proposes a cheaper one of the same type; skip, undo, accept', async ({ page }) => {
+  await page.goto('/');
+  await page.getByText('+ Anotar un producto').click();
+  await page.getByRole('button', { name: 'Anotar Arroz patna green chef 1 kg' }).click();
+  await expect(page.getByTestId('list-item')).toContainText('Arroz patna green chef 1 kg');
+  const box = page.getByTestId('swaps');
+  await expect(box.locator('summary')).toContainText('1 cambio · hasta $ 249'); // 309 → 60 a kilo
+  await box.locator('summary').click();
+  const swap = box.getByTestId('swap');
+  await expect(swap).toContainText(/green chef 1 kg.*por Arroz Blue Patna 1 kg−\$ 249 \(−81 %\)/);
+  await swap.getByRole('button', { name: 'No me propongas Arroz Blue Patna 1 kg' }).click();
+  await expect(page.getByTestId('swaps')).toHaveAttribute('open', ''); // comes back open
+  await expect(page.getByTestId('swaps').locator('summary')).toContainText('nada para cambiar');
+  await page.getByRole('button', { name: 'Volver a proponer todo' }).click();
+  await page.getByTestId('swap').getByRole('button', { name: 'Cambiar', exact: true }).click();
+  await expect(page.getByTestId('list-item')).toHaveText([/Arroz Blue Patna 1 kg/]);
+  await expect(page.getByTestId('swaps').locator('summary')).toContainText('nada para cambiar');
 });

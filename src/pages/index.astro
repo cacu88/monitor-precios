@@ -10,17 +10,24 @@ import { formatCents } from '../lib/money';
 import { loadPrefs } from '../lib/prefs';
 import { lastCheckDay, loadDashboard } from '../lib/queries';
 import { computeBasket, MAX_QTY } from '../lib/shopper';
-import { appliesOn, currentPromos, dayOptions, promosOn, promoText, shoppingDay, storeLabel } from '../lib/promos';
+import { appliesOn, bestPromo, currentPromos, dayOptions, promosOn, promoText, shoppingDay, storeLabel } from '../lib/promos';
+import { suggestSwaps } from '../lib/swaps';
+import { formatUnitPrice } from '../lib/money';
 
 Astro.response.headers.set('Cache-Control', 'private, no-store'); // depends on the visitor's cookies
 const db = getDb();
 const today = todayInMontevideo();
-const { myStores, list, done, day, synced } = await loadPrefs(db, Astro.cookies);
+const { myStores, list, done, day, keep, skip, synced } = await loadPrefs(db, Astro.cookies);
 const [rows, last, promos] = await Promise.all([loadDashboard(db, today, myStores), lastCheckDay(db), currentPromos(db, today)]);
 // The day she'll shop: each store's promo of that day is taken off before choosing where to buy.
 const shopDay = shoppingDay(today, day);
 const basket = computeBasket(rows, list, (store) => promosOn(promos, store, shopDay));
 // Only what applies that day in my stores; other days' promos would read as a discount she won't get.
+// "Buscar ahorros": cheaper products of the same type, per kg / L / unit, with the day's promos.
+const swaps = suggestSwaps(rows, list, (store) => bestPromo(promosOn(promos, store, shopDay))?.percent ?? 0, keep, skip);
+const swapTotal = swaps.reduce((n, s) => n + s.savingCents, 0);
+const swapsOpen = Astro.url.searchParams.has('ahorros');
+const storeName = (s: string) => storeLabel(s);
 const dayPromos = promos.filter((p) => appliesOn(p, shopDay) && (!myStores || myStores.has(p.store as never)));
 const { split, bestSingle } = basket;
 const money = (c: number) => formatCents(c, 'UYU');
@@ -53,7 +60,10 @@ const lines = groups.flatMap((g) => g.lines);
 const where = split.byStore.map((g) => g.name);
 const whereText = where.length > 1 ? `${where.slice(0, -1).join(', ')} y ${where.at(-1)}` : where[0];
 const anyDone = lines.some((l) => done.has(l.id));
-const addable = rows.filter((r) => !list.has(r.product.id));
+// To note down: only what my stores sell (with any price read); the rest would show "—" and can't be bought there.
+const sellsHere = (r: (typeof rows)[number]) => !myStores || r.listings.some((l) => myStores.has(l.listing.store as never) && l.lastOk);
+const addable = rows.filter((r) => !list.has(r.product.id) && sellsHere(r));
+const notHere = rows.filter((r) => !list.has(r.product.id) && !sellsHere(r)).length;
 const example = rows.filter((r) => r.cheapest && r.product.currency === 'UYU').slice(0, 5);
 
 const small = 'min-h-10 rounded-lg border border-stone-300 bg-white px-4 text-sm font-medium text-stone-700 shadow-sm hover:bg-stone-50';
@@ -153,6 +163,7 @@ const pen = 'h-8 min-w-8 cursor-pointer rounded border border-current px-2 text-
                 ))}
               </ul>
               <p class="sheet-text opacity-70" hidden data-none>No está entre los productos cargados.</p>
+              {notHere > 0 && <p class="sheet-text opacity-70" data-testid="not-here">{notHere} {notHere === 1 ? 'producto más no se vende' : 'productos más no se venden'} en tus tiendas.</p>}
             </form>
           </details>
         )}
@@ -176,6 +187,50 @@ const pen = 'h-8 min-w-8 cursor-pointer rounded border border-current px-2 text-
     )}
 
     <div class="mt-6 space-y-4">
+      {list.size > 0 && (
+        <details id="ahorros" class="rounded-xl border border-stone-200 bg-white shadow-sm" open={swapsOpen} data-testid="swaps">
+          <summary class="chev flex cursor-pointer items-center justify-between gap-3 px-4 py-3">
+            <span class="font-semibold text-stone-800">Buscar ahorros</span>
+            <span class="text-sm text-stone-500">{swaps.length ? <>{swaps.length} {swaps.length === 1 ? 'cambio' : 'cambios'} · hasta <strong class="font-semibold text-emerald-700">{money(swapTotal)}</strong></> : 'nada para cambiar'}</span>
+          </summary>
+          <div class="border-t border-stone-100 px-4 pb-4 pt-3 text-sm">
+            <p class="text-stone-500">Productos del mismo tipo que salen más baratos por kilo, litro o unidad en tus tiendas{dayPromos.length > 0 && ', con las promos del día que elegiste'}. La calidad la decidís vos: si alguno no te sirve, tocá "No me lo propongas".</p>
+            {swaps.length === 0 && <p class="mt-3 text-stone-700">Tu lista ya tiene lo más barato de cada tipo entre los productos cargados.</p>}
+            <ul class="mt-3 space-y-3">
+              {swaps.map((s) => (
+                <li class="rounded-lg border border-stone-200 p-3" data-testid="swap">
+                  <p class="text-stone-800">
+                    <span class="text-stone-500">{s.from.qty > 1 && `${s.from.qty} × `}{s.from.name}</span>
+                    <span aria-hidden="true"> → </span><span class="sr-only"> por </span>
+                    <strong class="font-semibold">{s.to.qty > 1 && `${s.to.qty} × `}{s.to.name}</strong>
+                  </p>
+                  <p class="mt-1 text-stone-600">
+                    <span class="font-semibold text-emerald-700">−{money(s.savingCents)}</span> (−{s.percent} %) por la misma cantidad ·
+                    {' '}{formatUnitPrice({ cents: s.to.unitCents, per: s.per }, 'UYU')} en {storeName(s.to.store)} contra {formatUnitPrice({ cents: s.from.unitCents, per: s.per }, 'UYU')}
+                  </p>
+                  {s.more && <p class="mt-1 text-amber-700">Ojo: es un paquete más grande, llevás más cantidad ({money(s.to.packCents * s.to.qty)} en total).</p>}
+                  <form method="post" action="/preferencias" class="mt-2 flex flex-wrap gap-2">
+                    <input type="hidden" name="kind" value="swap" />
+                    <input type="hidden" name="back" value="ahorros" />
+                    <button name="op" value={`swap:${s.from.id}:${s.to.id}:${s.to.qty}`} class="min-h-9 rounded-lg bg-emerald-700 px-3 font-medium text-white hover:bg-emerald-800">Cambiar</button>
+                    <button name="op" value={`skip:${s.to.id}`} class="min-h-9 rounded-lg border border-stone-300 px-3 text-stone-700 hover:bg-stone-50" aria-label={`No me propongas ${s.to.name}`}>No me lo propongas</button>
+                    <button name="op" value={`keep:${s.from.id}`} class="min-h-9 rounded-lg px-3 text-stone-600 underline underline-offset-2 hover:text-stone-900" aria-label={`Dejar ${s.from.name} sin cambiar`}>Dejar el mío</button>
+                  </form>
+                </li>
+              ))}
+            </ul>
+            {(keep.size > 0 || skip.size > 0) && (
+              <form method="post" action="/preferencias" class="mt-3 text-stone-500">
+                <input type="hidden" name="kind" value="swap" />
+                <input type="hidden" name="back" value="ahorros" />
+                {skip.size > 0 && `${skip.size} ${skip.size === 1 ? 'producto' : 'productos'} que no querés que te proponga. `}
+                {keep.size > 0 && `${keep.size} de tu lista para no cambiar. `}
+                <button name="op" value="reset:0" class="underline underline-offset-2 hover:text-stone-900">Volver a proponer todo</button>
+              </form>
+            )}
+          </div>
+        </details>
+      )}
       <MyStores selected={myStores} back="lista" />
       {basket.stores.length > 0 && (
         <section class="rounded-xl border border-stone-200 bg-white p-4 shadow-sm" data-testid="store-totals">
