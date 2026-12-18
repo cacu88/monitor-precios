@@ -1,6 +1,7 @@
 import type { AstroCookies } from 'astro';
 import type { ListingStatus, ProductSummary } from './dashboard';
 import { bestPromo, discountCents, type Promo } from './promos';
+import { lineCents, normalizeQty, weighOf, type Weigh } from './weight';
 import { isStoreId, STORES, type StoreId } from './stores';
 
 // Each visitor's own choices: which stores they can buy at, and their shopping list. Pure
@@ -61,7 +62,7 @@ export function parseDay(raw: string | undefined): number | null {
 export type ListState = { list: Map<number, number>; done: Set<number> };
 
 /** One tap on the list, "tick:12". Returns the new state, or null for anything unknown. */
-export function applyItemOp(state: ListState, raw: string): ListState | null {
+export function applyItemOp(state: ListState, raw: string, weighFor: (id: number) => Weigh | null = () => null): ListState | null {
   const m = /^(add|inc|dec|remove|tick|untick|sweep|clear):(\d{1,9})$/.exec(raw);
   if (!m) return null;
   const [op, id] = [m[1], Number(m[2])];
@@ -71,10 +72,14 @@ export function applyItemOp(state: ListState, raw: string): ListState | null {
   if (op === 'clear') list.clear();
   else if (op === 'sweep') for (const d of done) list.delete(d);
   else if (op === 'add') {
-    if (id > 0 && qty === undefined && list.size < MAX_ITEMS) list.set(id, 1);
+    if (id > 0 && qty === undefined && list.size < MAX_ITEMS) list.set(id, weighFor(id)?.start ?? 1);
   } else if (qty !== undefined) {
-    if (op === 'inc') list.set(id, Math.min(qty + 1, MAX_QTY));
-    if (op === 'dec') list.set(id, Math.max(qty - 1, 1));
+    // Weighed things move by their step (250 g of meat, 100 g of cold cuts), never below one step.
+    const weigh = weighFor(id);
+    const step = weigh?.step ?? 1;
+    const now = normalizeQty(qty, weigh);
+    if (op === 'inc') list.set(id, now + step <= MAX_QTY ? now + step : now);
+    if (op === 'dec') list.set(id, Math.max(now - step, step));
     if (op === 'remove') list.delete(id);
     if (op === 'tick') done.add(id);
     if (op === 'untick') done.delete(id);
@@ -116,7 +121,7 @@ export function computeBasket(summaries: ProductSummary[], list: Map<number, num
     const qty = list.get(summary.product.id);
     if (!qty) continue;
     if (summary.product.currency !== 'UYU') otherCurrency.push(summary.product.name);
-    else items.push({ summary, qty });
+    else items.push({ summary, qty: normalizeQty(qty, weighOf(summary.product)) });
   }
   const promos = new Map<StoreId, Promo[]>();
   const promosOf = (store: StoreId) => promos.get(store) ?? promos.set(store, promosFor(store)).get(store)!;
@@ -134,7 +139,7 @@ export function computeBasket(summaries: ProductSummary[], list: Map<number, num
     const missing: string[] = [];
     for (const { summary, qty } of items) {
       const s = summary.mine.find((m) => m.listing.store === store);
-      if (s) subtotalCents += price(s) * qty;
+      if (s) subtotalCents += lineCents(price(s), qty, weighOf(summary.product));
       else missing.push(summary.product.name);
     }
     const { promo, discountCents: discount } = withPromo(store, subtotalCents);
@@ -156,8 +161,9 @@ export function computeBasket(summaries: ProductSummary[], list: Map<number, num
     }
     const store = c.listing.store as StoreId;
     const group = byStore.get(store) ?? { store, name: STORES[store].name, subtotalCents: 0, discountCents: 0, promo: null, items: [] };
-    group.items.push({ id: summary.product.id, name: summary.product.name, qty, cents: price(c) * qty });
-    group.subtotalCents += price(c) * qty;
+    const cents = lineCents(price(c), qty, weighOf(summary.product));
+    group.items.push({ id: summary.product.id, name: summary.product.name, qty, cents });
+    group.subtotalCents += cents;
     byStore.set(store, group);
   }
   for (const g of byStore.values()) Object.assign(g, withPromo(g.store, g.subtotalCents));
@@ -170,7 +176,7 @@ export function computeBasket(summaries: ProductSummary[], list: Map<number, num
     const one: StoreGroup = { store, name: bestSingle.name, subtotalCents: bestSingle.subtotalCents, discountCents: bestSingle.discountCents, promo: bestSingle.promo, items: [] };
     for (const { summary, qty } of items) {
       const s = summary.mine.find((m) => m.listing.store === store)!;
-      one.items.push({ id: summary.product.id, name: summary.product.name, qty, cents: price(s) * qty });
+      one.items.push({ id: summary.product.id, name: summary.product.name, qty, cents: lineCents(price(s), qty, weighOf(summary.product)) });
     }
     groups = [one];
   }

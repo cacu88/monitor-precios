@@ -3,7 +3,7 @@ import { decimalToCents } from '../money';
 import { normalizeGtin } from '../gtin';
 import { ParseError, type Extracted } from '../types';
 
-const Offer = z.object({ Price: z.number(), AvailableQuantity: z.number() });
+const Offer = z.object({ Price: z.number(), ListPrice: z.unknown().optional(), AvailableQuantity: z.number() });
 const Seller = z.object({ sellerId: z.string(), sellerDefault: z.boolean().optional(), commertialOffer: Offer });
 const Item = z.object({ itemId: z.string(), ean: z.string().nullish(), sellers: z.array(Seller) });
 const Product = z.object({ productName: z.string(), link: z.string().nullish(), items: z.array(Item) });
@@ -12,6 +12,16 @@ const SearchResponse = z.array(Product);
 /** Public catalog search URL for one barcode (encodes spaces as %20: '+' gives HTTP 400). */
 export function vtexEanUrl(origin: string, ean: string): string {
   return `${origin}/api/catalog_system/pub/products/search?fq=${encodeURIComponent('alternateIds_Ean:' + ean)}`;
+}
+
+/** Price, and ListPrice as the usual one only when it's higher (VTEX's "de $419 a $369"). */
+function prices(o: z.infer<typeof Offer>): { priceCents: number; regularCents: number | null } {
+  const priceCents = decimalToCents(o.Price);
+  let list: number | null = null; // an odd ListPrice never costs the real price
+  try {
+    if (typeof o.ListPrice === 'number' && o.ListPrice > o.Price) list = decimalToCents(o.ListPrice);
+  } catch {}
+  return { priceCents, regularCents: list != null && list > priceCents ? list : null };
 }
 
 /**
@@ -32,9 +42,9 @@ export function parseVtexSearch(json: unknown, ean: string): Extracted {
       const base = { currency: 'UYU' as const, name: product.productName, gtin: target, url: product.link ?? undefined };
       const sellers = [...item.sellers].sort((a, b) => Number(Boolean(b.sellerDefault)) - Number(Boolean(a.sellerDefault)));
       const selling = sellers.find((s) => s.commertialOffer.AvailableQuantity > 0 && s.commertialOffer.Price > 0);
-      if (selling) return { ...base, priceCents: decimalToCents(selling.commertialOffer.Price), stock: 'in' };
+      if (selling) return { ...base, ...prices(selling.commertialOffer), stock: 'in' };
       const priced = sellers.find((s) => s.commertialOffer.Price > 0);
-      if (priced) outOfStock ??= { ...base, priceCents: decimalToCents(priced.commertialOffer.Price), stock: 'out' };
+      if (priced) outOfStock ??= { ...base, ...prices(priced.commertialOffer), stock: 'out' };
       else foundUnpriced = true;
     }
   }

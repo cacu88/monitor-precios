@@ -10,6 +10,7 @@ export type Extracted = {
   name?: string;
   gtin?: string | null;
   url?: string; // product page for people, when the response has one (unvalidated: see safePageUrl)
+  regularCents?: number | null; // the usual price, when the store says this one is an offer (higher than priceCents)
 };
 
 export type ErrorKind =

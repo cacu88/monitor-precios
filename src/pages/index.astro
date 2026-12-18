@@ -12,6 +12,7 @@ import { lastCheckDay, loadDashboard } from '../lib/queries';
 import { computeBasket, MAX_QTY } from '../lib/shopper';
 import { appliesOn, bestPromo, currentPromos, dayOptions, promosOn, promoText, shoppingDay, storeLabel } from '../lib/promos';
 import { suggestSwaps } from '../lib/swaps';
+import { formatWeight, lineCents, normalizeQty, weighedName, weighOf, type Weigh } from '../lib/weight';
 import { formatUnitPrice } from '../lib/money';
 
 Astro.response.headers.set('Cache-Control', 'private, no-store'); // depends on the visitor's cookies
@@ -32,7 +33,9 @@ const dayPromos = promos.filter((p) => appliesOn(p, shopDay) && (!myStores || my
 const { split, bestSingle } = basket;
 const money = (c: number) => formatCents(c, 'UYU');
 
-type Line = { id: number; name: string; qty: number; price: string | null };
+type Line = { id: number; name: string; qty: number; price: string | null; weigh: Weigh | null };
+const byId = new Map(rows.map((r) => [r.product.id, r.product]));
+const weighById = (id: number) => { const p = byId.get(id); return p ? weighOf(p) : null; };
 type Group = { title: string; store?: string; subtotal?: string; promo?: string; discount?: string; lines: Line[] };
 const groups: Group[] = split.byStore.map((g) => ({
   title: `Comprar en ${g.name}`,
@@ -40,7 +43,7 @@ const groups: Group[] = split.byStore.map((g) => ({
   subtotal: money(g.subtotalCents),
   promo: g.promo && g.discountCents > 0 ? `Pagá con ${g.promo.payment}: −${g.promo.percent} %${g.promo.capCents != null && g.discountCents >= g.promo.capCents ? ` (tope ${money(g.promo.capCents)})` : ''}` : undefined,
   discount: g.discountCents > 0 ? `−${money(g.discountCents)}` : undefined,
-  lines: g.items.map((i) => ({ id: i.id, name: i.name, qty: i.qty, price: money(i.cents) })),
+  lines: g.items.map((i) => ({ id: i.id, name: i.name, qty: i.qty, price: money(i.cents), weigh: weighById(i.id) })),
 }));
 const placed = new Set(split.byStore.flatMap((g) => g.items.map((i) => i.id)));
 // In the list, but out of the total: no recent price in my stores, or priced in another currency.
@@ -49,9 +52,10 @@ if (rest.length) {
   groups.push({
     title: 'Sin precio en mis tiendas',
     lines: rest.map((r) => {
-      const qty = list.get(r.product.id)!;
+      const qty = normalizeQty(list.get(r.product.id)!, weighOf(r.product));
       const c = r.cheapest?.lastOk;
-      return { id: r.product.id, name: r.product.name, qty, price: c ? formatCents(c.priceCents! * qty, c.currency!) : null };
+      const weigh = weighOf(r.product);
+      return { id: r.product.id, name: r.product.name, qty, price: c ? formatCents(lineCents(c.priceCents!, qty, weigh), c.currency!) : null, weigh };
     }),
   });
   if (rest.every((r) => r.cheapest)) groups.at(-1)!.title = 'En otra moneda';
@@ -104,7 +108,7 @@ const pen = 'h-8 min-w-8 cursor-pointer rounded border border-current px-2 text-
             {example.length > 0 && (
               <form method="post" action="/preferencias">
                 <input type="hidden" name="kind" value="list" />
-                {example.map((r) => <input type="hidden" name={`qty_${r.product.id}`} value="1" />)}
+                {example.map((r) => <input type="hidden" name={`qty_${r.product.id}`} value={weighOf(r.product)?.start ?? 1} />)}
                 <button class="cursor-pointer underline underline-offset-4">Probar con una lista de ejemplo</button>
               </form>
             )}
@@ -125,13 +129,23 @@ const pen = 'h-8 min-w-8 cursor-pointer rounded border border-current px-2 text-
                       <button name="op" value={`${isDone ? 'untick' : 'tick'}:${l.id}`} data-key={`tick:${l.id}`} class="sheet-tick" aria-pressed={isDone ? 'true' : 'false'} aria-label={`Tachar ${l.name}`}><span aria-hidden="true"></span></button>
                       <details data-item={l.id}>
                         <summary>
-                          <span class="min-w-0 flex-1"><span class="sheet-name">{l.qty > 1 && `${l.qty} × `}{l.name}</span></span>
+                          <span class="min-w-0 flex-1"><span class="sheet-name">{l.weigh ? <>{weighedName(l.name)} <span class="whitespace-nowrap">· {formatWeight(l.qty)}</span></> : <>{l.qty > 1 && `${l.qty} × `}{l.name}</>}</span></span>
                           <span class="shrink-0 tabular-nums">{l.price ?? '—'}</span>
                         </summary>
                         <div class="sheet-edit">
-                          <button name="op" value={`dec:${l.id}`} data-key={`dec:${l.id}`} class={pen} disabled={l.qty <= 1} aria-label={`Uno menos de ${l.name}`}>−</button>
-                          <span class="min-w-6 text-center tabular-nums" aria-label={`Cantidad: ${l.qty}`}>{l.qty}</span>
-                          <button name="op" value={`inc:${l.id}`} data-key={`inc:${l.id}`} class={pen} disabled={l.qty >= MAX_QTY} aria-label={`Uno más de ${l.name}`}>+</button>
+                          {l.weigh ? (
+                            <>
+                              <button name="op" value={`dec:${l.id}`} data-key={`dec:${l.id}`} class={pen} disabled={l.qty <= l.weigh.step} aria-label={`${formatWeight(l.weigh.step)} menos de ${l.name}`}>−</button>
+                              <span class="min-w-14 text-center tabular-nums" aria-label={`Peso: ${formatWeight(l.qty)}`}>{formatWeight(l.qty)}</span>
+                              <button name="op" value={`inc:${l.id}`} data-key={`inc:${l.id}`} class={pen} disabled={l.qty + l.weigh.step > MAX_QTY} aria-label={`${formatWeight(l.weigh.step)} más de ${l.name}`}>+</button>
+                            </>
+                          ) : (
+                            <>
+                              <button name="op" value={`dec:${l.id}`} data-key={`dec:${l.id}`} class={pen} disabled={l.qty <= 1} aria-label={`Uno menos de ${l.name}`}>−</button>
+                              <span class="min-w-6 text-center tabular-nums" aria-label={`Cantidad: ${l.qty}`}>{l.qty}</span>
+                              <button name="op" value={`inc:${l.id}`} data-key={`inc:${l.id}`} class={pen} disabled={l.qty >= MAX_QTY} aria-label={`Uno más de ${l.name}`}>+</button>
+                            </>
+                          )}
                           <button name="op" value={`remove:${l.id}`} class="ml-2 cursor-pointer underline underline-offset-4" aria-label={`Quitar ${l.name}`}>Quitar</button>
                           <a href={`/producto/${l.id}`} class="ml-auto underline underline-offset-4">Ver precios</a>
                         </div>
@@ -157,7 +171,7 @@ const pen = 'h-8 min-w-8 cursor-pointer rounded border border-current px-2 text-
                   <li data-name={r.product.name}>
                     <button name="op" value={`add:${r.product.id}`} class="sheet-text flex w-full cursor-pointer gap-3 text-left hover:bg-[color:var(--rule)]/30" aria-label={`Anotar ${r.product.name}`}>
                       <span class="min-w-0 flex-1">{r.product.name}</span>
-                      <span class="shrink-0 tabular-nums opacity-70">{r.cheapest ? formatCents(r.cheapest.lastOk!.priceCents!, r.cheapest.lastOk!.currency!) : '—'}</span>
+                      <span class="shrink-0 tabular-nums opacity-70">{r.cheapest ? <>{formatCents(r.cheapest.lastOk!.priceCents!, r.cheapest.lastOk!.currency!)}{weighOf(r.product) && '/kg'}</> : '—'}</span>
                     </button>
                   </li>
                 ))}

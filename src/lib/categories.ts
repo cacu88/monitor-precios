@@ -6,7 +6,7 @@ export const CATEGORIES: { name: string; kinds: string[] }[] = [
   { name: 'Almacén', kinds: ['arroz', 'fideos', 'arvejas', 'atun', 'choclo', 'pulpa de tomate', 'pure de papas', 'galletitas', 'dulce de membrillo', 'dulce de leche', 'yerba', 'cafe', 'aceite', 'azucar', 'harina', 'avena', 'sal'] },
   { name: 'Lácteos', kinds: ['leche', 'yogur', 'queso', 'manteca', 'crema'] },
   { name: 'Fiambrería', kinds: ['jamon', 'salame', 'mortadela', 'panceta'] },
-  { name: 'Carnes', kinds: ['carne', 'cuadril', 'churrasco', 'asado', 'pollo', 'milanesa'] },
+  { name: 'Carnes', kinds: ['carne', 'cuadril', 'churrasco', 'asado', 'pollo', 'milanesa', 'bife', 'lomo', 'vacio', 'nalga', 'peceto', 'colita', 'matambre', 'entrana', 'costilla', 'tapa', 'paleta', 'pulpa', 'cerdo', 'bondiola', 'chorizo'] },
   { name: 'Panadería', kinds: ['pan'] },
   { name: 'Limpieza e higiene', kinds: ['papel higienico', 'jabon', 'detergente', 'shampoo', 'pasta dental'] },
 ];

@@ -36,6 +36,7 @@ export async function saveCheck(db: Db, listingId: number, checkedOn: string, ch
     error: r.ok ? null : r.error,
     detail: r.ok ? null : (r.detail ?? null)?.slice(0, 300) ?? null,
     name: r.ok ? (r.name?.trim().slice(0, 200) || null) : null,
+    regularCents: r.ok && r.regularCents && r.regularCents > r.priceCents && r.regularCents < r.priceCents * 10 ? r.regularCents : null,
   };
   const { listingId: _l, checkedOn: _c, ...update } = row;
   await db

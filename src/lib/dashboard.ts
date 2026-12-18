@@ -17,6 +17,7 @@ export type CheckRow = {
   stock: Stock | null;
   error: string | null;
   name?: string | null; // as the store shows it (ok checks; null before it was saved)
+  regularCents?: number | null; // usual price when this one is an offer
 };
 
 /** A price older than this is shown greyed out and never used as "the cheapest". */

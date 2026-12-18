@@ -56,6 +56,7 @@ export const priceChecks = sqliteTable(
     error: text('error'),
     detail: text('detail'),
     name: text('name'), // the product's name as the store shows it (ok rows): its real size, and size changes
+    regularCents: integer('regular_cents'), // the price before an offer, when the store shows one above price_cents
   },
   (t) => [
     uniqueIndex('price_checks_listing_day_uq').on(t.listingId, t.checkedOn),

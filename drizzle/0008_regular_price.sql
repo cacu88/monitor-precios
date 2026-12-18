@@ -1,0 +1,1 @@
+ALTER TABLE `price_checks` ADD `regular_cents` integer;

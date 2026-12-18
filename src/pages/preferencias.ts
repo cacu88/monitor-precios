@@ -3,6 +3,9 @@ import { getDb } from '../db';
 import { loadPrefs, savePref } from '../lib/prefs';
 import { applyItemOp, MAX_ITEMS, MAX_QTY, parseDay, serializeList, serializeMyStores } from '../lib/shopper';
 import { parseSwapOp } from '../lib/swaps';
+import { weighOf } from '../lib/weight';
+import { products } from '../db/schema';
+import { eq } from 'drizzle-orm';
 
 // Saves a visitor's choices (form POST; Astro's checkOrigin rejects cross-site forms) and goes back.
 // Only two pages can be returned to: never an arbitrary URL.
@@ -53,7 +56,12 @@ export const POST: APIRoute = async ({ request, cookies, redirect, url }) => {
     } else return new Response('Acción inválida', { status: 400 });
   } else if (form.get('kind') === 'item') {
     const before = await loadPrefs(getDb(), cookies);
-    const after = applyItemOp(before, String(form.get('op')));
+    const op = String(form.get('op'));
+    // Weighed products ("(por kg)") move by grams: look the product up only for the ops that need it.
+    const id = /^(?:add|inc|dec):(\d{1,9})$/.exec(op)?.[1];
+    const [p] = id ? await getDb().select({ name: products.name, kind: products.kind }).from(products).where(eq(products.id, Number(id))) : [];
+    const weigh = p ? weighOf(p) : null;
+    const after = applyItemOp(before, op, () => weigh);
     if (!after) return new Response('Acción inválida', { status: 400 });
     const [list, done] = [serializeList(after.list), [...after.done].join(',')];
     if (list !== serializeList(before.list)) await savePref(getDb, cookies, 'list', list, secure);

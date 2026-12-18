@@ -3,6 +3,7 @@
 import type { ProductSummary } from './dashboard';
 import { foldKind, kindOf, unitPrice, type Size } from './sizes';
 import { MAX_QTY } from './shopper';
+import { weighOf } from './weight';
 
 export type SwapSide = { id: number; name: string; qty: number; store: string; packCents: number; unitCents: number };
 export type Swap = { from: SwapSide; to: SwapSide; per: 'kg' | 'L' | 'u'; savingCents: number; percent: number; more: boolean };
@@ -38,10 +39,10 @@ export function suggestSwaps(summaries: ProductSummary[], list: Map<number, numb
   const swaps: Swap[] = [];
   for (const from of all) {
     const qty = list.get(from.s.product.id);
-    if (!qty || keep.has(from.s.product.id)) continue;
+    if (!qty || keep.has(from.s.product.id) || weighOf(from.s.product)) continue; // by weight: qty is grams, not packs
     const kind = foldKind(kindOf(from.s.product));
     const to = all
-      .filter((b) => b.per === from.per && !list.has(b.s.product.id) && !skip.has(b.s.product.id) && foldKind(kindOf(b.s.product)) === kind)
+      .filter((b) => b.per === from.per && !weighOf(b.s.product) && !list.has(b.s.product.id) && !skip.has(b.s.product.id) && foldKind(kindOf(b.s.product)) === kind)
       .sort((a, b) => a.unitCents - b.unitCents)[0];
     if (!to) continue;
     const amount = perPack(from.size) * qty;

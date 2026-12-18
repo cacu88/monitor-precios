@@ -253,3 +253,9 @@ z-index: a crossed-out row is translucent (stacking context) and covered it.
 - Home → "Buscar ahorros" (details, reopens via `/?ahorros=1#ahorros`): Cambiar (`swap:A:B:Q`), No me lo propongas (`skip:B`), Dejar el mío (`keep:A`), Volver a proponer todo (`reset:0`). keep/skip are prefs like the list (cookies no_cambiar/no_proponer; settings my_keep/my_skip for the owner). Products sold "(por kg)" have no size, so they are never proposed.
 - "+ Anotar un producto" lists only products with a price read in my stores; a line says how many others my stores do not sell.
 - `prod:remove-listings`: an entry without "store" removes the whole product (all stores, history; it drops out of the list).
+
+## 2026-12-17 — Offers, weights, minced meat by quality
+- Offers: `price_checks.regular_cents` (migration 0008). VTEX ListPrice > Price and Woo regular_price > price are saved as the usual price; Productos and the product page show "oferta · antes $ X". GDU pages show no previous price, so Disco/Devoto/Geant never show it.
+- Weights: products named "(por kg)" go by weight in the list; qty counts 50 g steps (meat: 250 g steps from 1 kg; cold cuts/cheese: 100 g from 200 g); `lineCents` = per kg × kilos, used by the basket. Saved quantities snap to the grid (`normalizeQty`): below one step (old entries, "1" = one kilo) they start at the usual amount. Weighed products are never swapped.
+- Minced meat: the 8 per-store products become 3 qualities (común, especial, magra) across stores: `backups/quitar-carne-picada.json` then `backups/carne-picada-calidades.json`.
+- Deploy order: `prod:migrate` before pushing (queries read regular_cents).

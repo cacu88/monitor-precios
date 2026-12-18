@@ -13,6 +13,7 @@ const checkCols = {
   stock: priceChecks.stock,
   error: priceChecks.error,
   name: priceChecks.name,
+  regularCents: priceChecks.regularCents,
 };
 
 async function checksSince(db: Db, listingIds: number[], since: string): Promise<CheckRow[]> {

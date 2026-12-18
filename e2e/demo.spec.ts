@@ -17,6 +17,7 @@ test('the public dashboard loads and a product shows its chart', async ({ page }
   const arroz = page.getByTestId('kind-group').filter({ hasText: 'Arroz · ' });
   await expect(arroz.getByTestId('product-row')).toHaveCount(3); // the 2 seeded presentations + the one admin.spec creates
   await expect(page.getByTestId('category')).toHaveText(['Almacén']); // arroz and yerba: one aisle
+  await expect(rows.filter({ hasText: 'Yerba Canarias' }).locator('[data-store="eldorado"]').getByTestId('offer')).toHaveText('oferta · antes $ 210');
   await page.getByLabel('Buscar un producto').fill('yerba');
   await expect(page.getByTestId('product-row').filter({ visible: true })).toHaveCount(1);
   await page.getByLabel('Buscar un producto').fill('');

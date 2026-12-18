@@ -65,7 +65,7 @@ describe('vtex (El Dorado)', () => {
     const json = JSON.parse(await fixture('eldorado-search.json'));
     expect(parseVtexSearch(json, '7730114000148')).toEqual({
       priceCents: 29300, currency: 'UYU', stock: 'in', name: 'Arroz Blue Patna 5Kg', gtin: '7730114000148',
-      url: 'https://www.eldorado.com.uy/arroz-blue-patna-5kg/p',
+      url: 'https://www.eldorado.com.uy/arroz-blue-patna-5kg/p', regularCents: null,
     });
   });
   test('a null product link does not break parsing', async () => {
@@ -84,6 +84,14 @@ describe('vtex (El Dorado)', () => {
       ] },
     ],
   }];
+  test('ListPrice above Price is the usual price (an offer); equal or lower is not', () => {
+    const one = (o: object) => [{ productName: 'Carne', items: [{ itemId: '1', ean: '2251300000001', sellers: [{ sellerId: '1', sellerDefault: true, commertialOffer: o }] }] }];
+    expect(parseVtexSearch(one({ Price: 369.01, ListPrice: 419, AvailableQuantity: 5 }), '2251300000001')).toMatchObject({ priceCents: 36901, regularCents: 41900 });
+    expect(parseVtexSearch(one({ Price: 419, ListPrice: 419, AvailableQuantity: 5 }), '2251300000001')).toMatchObject({ regularCents: null });
+    expect(parseVtexSearch(one({ Price: 419, AvailableQuantity: 5 }), '2251300000001')).toMatchObject({ regularCents: null });
+    expect(parseVtexSearch(one({ Price: 293, ListPrice: 200000000, AvailableQuantity: 1 }), '2251300000001')).toMatchObject({ priceCents: 29300, regularCents: null });
+    expect(parseVtexSearch(one({ Price: 293, ListPrice: '419', AvailableQuantity: 1 }), '2251300000001')).toMatchObject({ priceCents: 29300, regularCents: null });
+  });
   test('multi-SKU: picks the SKU by EAN and the seller with stock, never $0', () => {
     expect(parseVtexSearch(multi, '7730241003654')).toMatchObject({ priceCents: 49900, stock: 'in' });
   });
@@ -123,10 +131,18 @@ describe('woocommerce (El Revoltijo)', () => {
     const json = JSON.parse(await fixture('revoltijo-search.json'));
     expect(parseWooProduct(json, 23407)).toEqual({
       priceCents: 2800, currency: 'UYU', stock: 'in', name: 'ARROZ COOPAR BLUE PATNA 1/2 KG.', gtin: null,
-      url: 'https://www.elrevoltijo.com.uy/producto/arroz-coopar-blue-patna-1-2-kg/',
+      url: 'https://www.elrevoltijo.com.uy/producto/arroz-coopar-blue-patna-1-2-kg/', regularCents: null,
     });
     expect(parseWooProduct(json[0], 23407).priceCents).toBe(2800);
     expect(() => parseWooProduct(json, 1)).toThrow(/not in response/);
+  });
+  test('on sale: regular_price above price; a bad regular price is ignored', () => {
+    const p = (prices: object) => ({ id: 5, name: 'X', is_in_stock: true, prices: { currency_code: 'UYU', currency_minor_unit: 2, ...prices } });
+    expect(parseWooProduct(p({ price: '4200', regular_price: '4700' }), 5)).toMatchObject({ priceCents: 4200, regularCents: 4700 });
+    expect(parseWooProduct(p({ price: '4700', regular_price: '4700' }), 5)).toMatchObject({ regularCents: null });
+    expect(parseWooProduct(p({ price: '4700', regular_price: 'x' }), 5)).toMatchObject({ priceCents: 4700, regularCents: null });
+    expect(parseWooProduct(p({ price: '4700', regular_price: 4700 }), 5)).toMatchObject({ priceCents: 4700, regularCents: null });
+    expect(parseWooProduct(p({ price: '4700', regular_price: { a: 1 } }), 5)).toMatchObject({ priceCents: 4700, regularCents: null });
   });
   test('a null permalink does not break parsing', () => {
     const p = { id: 5, name: 'X', is_in_stock: true, permalink: null, prices: { price: '4700', currency_code: 'UYU', currency_minor_unit: 2 } };

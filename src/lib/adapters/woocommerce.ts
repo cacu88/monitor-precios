@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { minorUnitsToCents, toCurrency } from '../money';
 import { ParseError, type Extracted } from '../types';
 
-const Prices = z.object({ price: z.string(), currency_code: z.string(), currency_minor_unit: z.number() });
+const Prices = z.object({ price: z.string(), regular_price: z.unknown().optional(), currency_code: z.string(), currency_minor_unit: z.number() });
 const Product = z.object({ id: z.number(), name: z.string(), prices: Prices, is_in_stock: z.boolean(), permalink: z.string().nullish() });
 
 export function wooProductUrl(origin: string, id: number): string {
@@ -20,8 +20,15 @@ export function parseWooProduct(json: unknown, id: number): Extracted {
   if (!raw) throw new ParseError(`product ${id} not in response`);
   const p = Product.safeParse(raw);
   if (!p.success) throw new ParseError('unexpected WooCommerce response shape');
+  const priceCents = minorUnitsToCents(p.data.prices.price, p.data.prices.currency_minor_unit);
+  let regular: number | null = null; // a bad regular price never costs the real one
+  try {
+    const raw = p.data.prices.regular_price;
+    if ((typeof raw === 'string' && raw) || typeof raw === 'number') regular = minorUnitsToCents(raw, p.data.prices.currency_minor_unit);
+  } catch {}
   return {
-    priceCents: minorUnitsToCents(p.data.prices.price, p.data.prices.currency_minor_unit),
+    priceCents,
+    regularCents: regular != null && regular > priceCents ? regular : null, // on sale: regular_price above price
     currency: toCurrency(p.data.prices.currency_code),
     stock: p.data.is_in_stock ? 'in' : 'out',
     name: p.data.name,

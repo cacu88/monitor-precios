@@ -78,6 +78,7 @@ const tone = { good: 'text-emerald-700', bad: 'text-red-700', neutral: 'text-sto
               <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <a href={isStoreId(s.listing.store) ? listingPageUrl(s.listing.store, s.listing.ref, s.listing.pageUrl) : '#'} rel="noopener noreferrer" target="_blank" class="font-medium underline-offset-2 hover:underline">{s.storeName}<span class="sr-only"> (abre el sitio de la tienda)</span></a>
                 {isCheap && <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">más barato</span>}
+                {s.fresh && s.lastOk?.regularCents && s.lastOk.regularCents > s.lastOk.priceCents! && <span class="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-medium text-rose-800" data-testid="offer">oferta · antes {formatCents(s.lastOk.regularCents, s.lastOk.currency!)}</span>}
               </p>
               <p class="text-xs text-stone-500">
                 {!s.last ? 'sin revisar'

@@ -36,7 +36,7 @@ for (let i = 9; i >= 0; i--) {
   const day = minusDays(today, i);
   const base = { checkedOn: day, checkedAt: `${day}T09:00:00Z`, ok: true, currency: 'UYU' as const, adapter: 'jsonld' };
   rows.push({ ...base, listingId: ls[0].id, priceCents: 20500 - i * 10, stock: 'unknown' as const });
-  rows.push({ ...base, listingId: ls[1].id, adapter: 'vtex', priceCents: i > 3 ? 21000 : 19500, stock: 'in' as const });
+  rows.push({ ...base, listingId: ls[1].id, adapter: 'vtex', priceCents: i > 3 ? 21000 : 19500, regularCents: i > 3 ? null : 21000, stock: 'in' as const }); // the drop is an offer
   rows.push(i === 0 ? { ...base, listingId: ls[2].id, ok: false, error: 'blocked' } : { ...base, listingId: ls[2].id, priceCents: 6000, stock: 'unknown' as const });
 }
 await db.insert(priceChecks).values(rows);

@@ -165,6 +165,7 @@ const steps = [
                       <td class={`${base} ${cheap ? '' : l.comparable ? 'text-stone-800' : 'text-stone-400'}`} data-store={s} data-label={STORES[s].name} data-cheapest={cheap ? '' : undefined}>
                         <span class={cheap && !promo ? 'cmp-cheap inline-block rounded-md px-1.5 py-0.5' : 'inline-block px-1.5 py-0.5'}>{cheap && !promo && <span class="sr-only">El más barato: </span>}{formatCents(c.priceCents!, c.currency!)}</span>
                         {promo && <span class={`mt-0.5 block text-xs font-medium ${cheap ? 'cmp-cheap rounded-md px-1.5 py-0.5' : 'px-1.5 text-emerald-700'}`} data-testid="promo-price">{cheap && <span class="sr-only">El más barato: </span>}{formatCents(withPromo, c.currency!)} <span class="font-normal">con {promo.payment}</span></span>}
+                        {l.fresh && c.regularCents && c.regularCents > c.priceCents! && <span class="block text-[0.6875rem] font-medium text-rose-700" data-testid="offer" title={`Precio normal ${formatCents(c.regularCents, c.currency!)}`}>oferta · antes {formatCents(c.regularCents, c.currency!)}</span>}
                         {l.sizeMismatch ? <span class="block text-[0.6875rem]">otro tamaño</span>
                           : !l.fresh ? <span class="block text-[0.6875rem]">del {shortDay(c.checkedOn)}</span>
                           : c.stock === 'out' && <span class="block text-[0.6875rem] text-amber-700">sin stock</span>}
@@ -183,7 +184,7 @@ const steps = [
     </div>
   )}
   <p class="mt-4 text-xs text-stone-500">
-    Solo se compara contra precios de los últimos 3 días y en la misma moneda.{dayPromos.length > 0 && ' Con promo: el precio con el descuento, sin contar el tope (el tope se aplica al total de tu lista). El precio por kilo o litro y la ★ van sin promo.'} Precios públicos de cada sitio, leídos respetando su robots.txt.
+    Solo se compara contra precios de los últimos 3 días y en la misma moneda. "Oferta" aparece cuando la tienda muestra también su precio normal (El Dorado y El Revoltijo).{dayPromos.length > 0 && ' Con promo: el precio con el descuento, sin contar el tope (el tope se aplica al total de tu lista). El precio por kilo o litro y la ★ van sin promo.'} Precios públicos de cada sitio, leídos respetando su robots.txt.
   </p>
 
   <section class="mt-12 grid gap-8 lg:grid-cols-[1fr_22rem]">
