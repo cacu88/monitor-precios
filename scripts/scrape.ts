@@ -1,7 +1,9 @@
 // Daily job: `bun run scrape`. Uses DATABASE_URL / DATABASE_AUTH_TOKEN (local.db by default).
-// Exit code 1 only if nothing at all could be checked (so GitHub Actions flags a dead run).
+// Exit code 1 if nothing at all could be checked or alerts couldn't be sent: GitHub Actions
+// flags the run and notifies the owner (.github/workflows/scrape.yml).
 import { createDb } from '../src/db';
 import { PoliteClient } from '../src/lib/polite-client';
+import { deadRunReason } from '../src/lib/run-health';
 import { runScrape } from '../src/lib/scrape';
 import { isStoreId } from '../src/lib/stores';
 import { buildMessages, computeAlerts, deliverAlerts, pendingAlerts, queueAlerts } from '../src/lib/alert-run';
@@ -31,7 +33,11 @@ try {
     `\n${s.checkedOn}: ${s.ok} ok, ${s.failed} failed ${JSON.stringify(s.byError)}, ${s.skipped} already ok today, ` +
       `${s.active} active, in ${Math.round((Date.now() - started) / 1000)} s`,
   );
-  if (s.active === 0) console.warn('WARNING: no active listings (empty database or wrong DATABASE_URL?)');
+  const dead = deadRunReason(s);
+  if (dead) {
+    console.error(`DEAD RUN: ${dead}`);
+    process.exitCode = 1;
+  }
 
   // Alerts: computed from the history, queued in the outbox (dedupe), sent as a digest.
   // Unsent alerts of the last days (Telegram down, crash) are retried here too.

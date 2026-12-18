@@ -24,15 +24,18 @@ jobs:
   scrape:
     if: github.ref == 'refs/heads/main' # manual runs from other branches don't get the real DB
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15 # above the sum of the step limits below, so a hung step still notifies
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
+        timeout-minutes: 3
       - run: bun test
+        timeout-minutes: 3
       - run: bun run scrape
+        timeout-minutes: 5
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DATABASE_AUTH_TOKEN: ${{ secrets.DATABASE_AUTH_TOKEN }}
@@ -41,3 +44,17 @@ jobs:
           # El Revoltijo answers 403 to GitHub's IPs: a Vercel Cron checks it instead
           # (src/lib/cron.ts). Don't keep knocking on a door that's closed to us.
           SKIP_STORES: revoltijo
+      # Covers every way the job can die (install, tests, dead run, hung step). It does not cover a
+      # run GitHub never starts.
+      - name: Notify failure on Telegram
+        if: failure() || cancelled()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then echo "TELEGRAM_* not set"; exit 0; fi
+          curl --silent --show-error --fail --max-time 10 --output /dev/null \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "text=⚠️ Monitor de precios: falló la corrida diaria. ${RUN_URL}"

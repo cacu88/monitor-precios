@@ -92,6 +92,26 @@ describe('runCron', () => {
     expect(await runCron({ db, client: client(403).client, now })).toMatchObject({ ok: 0, failed: 1, byError: { blocked: 1 } });
   });
 
+  test('a run that reads nothing tells the owner', async () => {
+    const sent: string[] = [];
+    const send = async (t: string) => void sent.push(t);
+    const r = await runCron({ db, client: client(403).client, now, send });
+    expect(r?.problem).toBe('no se pudo leer ningún precio (blocked: 1)');
+    expect(sent.filter((t) => t.includes('falló la corrida diaria'))).toHaveLength(1);
+  });
+
+  test('a crash notifies without error details and still throws; a failing notice changes nothing', async () => {
+    const sent: string[] = [];
+    const send = async (t: string) => void sent.push(t);
+    const c = client();
+    close();
+    await expect(runCron({ db, client: c.client, now, send })).rejects.toThrow();
+    expect(sent).toEqual(['⚠️ <b>Monitor de precios</b>: falló la corrida diaria de El Revoltijo: se cortó con un error (ver los logs de Vercel)']);
+    const down = async () => { throw new Error('down'); };
+    await expect(runCron({ db, client: c.client, now, send: down })).rejects.not.toThrow('down');
+    close = () => {};
+  });
+
   test('lock: another open cron run stops it; a GitHub run or a crashed cron does not', async () => {
     const open = (trigger: string, startedAt: string) => db.insert(scrapeRuns).values({ checkedOn: '2026-12-17', startedAt, trigger });
     await open('schedule', '2026-12-17T11:19:00.000Z');

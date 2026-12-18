@@ -22,6 +22,6 @@ export const GET: APIRoute = async ({ request }) => {
   if (!r) return json({ ok: false, error: 'already running' }, 409);
   console.log(`cron: ${JSON.stringify(r)}`);
   // Nothing could be read → 502, so the run shows up as failed in Vercel.
-  const dead = r.ok === 0 && r.failed > 0;
+  const dead = r.problem !== null;
   return json({ ...r, ok: !dead, checked: r.ok }, dead ? 502 : 200);
 };

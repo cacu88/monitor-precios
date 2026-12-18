@@ -4,8 +4,10 @@ import { scrapeRuns } from '../db/schema';
 import { computeAlerts, deliverAlerts, queueAlerts } from './alert-run';
 import { passwordMatches } from './auth';
 import type { PoliteClient } from './polite-client';
+import { deadRunReason } from './run-health';
 import { runScrape, type ScrapeSummary } from './scrape';
 import type { StoreId } from './stores';
+import { escapeHtml } from './telegram';
 
 // Daily Vercel Cron (vercel.json) for the stores GitHub Actions can't read. Vercel sends
 // "Authorization: Bearer <CRON_SECRET>", never retries, and may deliver the same run twice.
@@ -22,20 +24,46 @@ export function isCronRequest(headers: Headers, secret = process.env.CRON_SECRET
 
 export type CronResult = Pick<ScrapeSummary, 'checkedOn' | 'ok' | 'failed' | 'skipped' | 'byError'> & {
   alerts: 'sent' | 'queued' | 'failed'; // queued/failed: they stay in the outbox for the next daily run
+  problem: string | null; // set when nothing could be read
 };
 
 /**
  * Checks only CRON_STORES, then queues (and, with `send`, delivers) the alerts. Returns null when
  * another cron run is still open: a duplicate delivery must not ask the store twice.
  * A GitHub or admin run doesn't block it: Vercel won't retry, so the day would be lost.
+ * With `send`, the owner is told when the run reads nothing or crashes.
  */
-export async function runCron(opts: {
+export async function runCron(opts: CronOptions): Promise<CronResult | null> {
+  try {
+    const r = await checkCronStores(opts);
+    if (r?.problem) await notifyFailure(opts, r.problem);
+    return r;
+  } catch (e) {
+    // Generic text on purpose: the error may carry connection details.
+    await notifyFailure(opts, 'se cortó con un error (ver los logs de Vercel)');
+    throw e;
+  }
+}
+
+type CronOptions = {
   db: Db;
   client: PoliteClient;
   now?: () => Date;
   send?: (text: string) => Promise<void>;
   log?: (line: string) => void;
-}): Promise<CronResult | null> {
+};
+
+/** Best effort: a failed notification must not hide what happened to the run. */
+async function notifyFailure({ send, log }: CronOptions, reason: string): Promise<void> {
+  if (!send) return;
+  try {
+    await send(`⚠️ <b>Monitor de precios</b>: falló la corrida diaria de El Revoltijo: ${escapeHtml(reason)}`);
+  } catch (e) {
+    log?.(`failure notice NOT sent (${(e as Error).message})`);
+  }
+}
+
+async function checkCronStores(opts: CronOptions): Promise<CronResult | null> {
   const { db, client, send, log } = opts;
   const now = opts.now ?? (() => new Date());
   const since = new Date(now().getTime() - CRON_LOCK_MS).toISOString();
@@ -58,5 +86,6 @@ export async function runCron(opts: {
       log?.(`alerts: NOT all sent (${(e as Error).message})`);
     }
   }
-  return { checkedOn: s.checkedOn, ok: s.ok, failed: s.failed, skipped: s.skipped, byError: s.byError, alerts };
+  const problem = deadRunReason(s);
+  return { checkedOn: s.checkedOn, ok: s.ok, failed: s.failed, skipped: s.skipped, byError: s.byError, alerts, problem };
 }

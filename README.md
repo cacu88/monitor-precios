@@ -124,6 +124,9 @@ its own throwaway database and a fake store).
 - For the Vercel Cron, also set `CRON_SECRET` (16+ random letters and numbers) in Vercel; without it
   the endpoint answers 401 to everybody. `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` are optional
   there: without them its alerts go out with the next GitHub run. Redeploy after changing variables.
+- **Failure notices** (need `TELEGRAM_*`): the GitHub job sends one if it fails or is cancelled
+  (it fails when no price at all could be read); the Vercel Cron when it reads nothing or crashes.
+  A run that never starts is not detected.
 - GitHub repository secrets for the daily job: `DATABASE_URL`, `DATABASE_AUTH_TOKEN`,
   `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`. GitHub pauses scheduled workflows after 60 days
   of repository inactivity. The first
