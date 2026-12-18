@@ -7,6 +7,7 @@ describe('categoryOf', () => {
     expect(categoryOf('Atún')).toBe('Almacén');
     expect(categoryOf('Pure de papas')).toBe('Almacén');
     expect(categoryOf('Galletitas al agua')).toBe('Almacén');
+    expect(categoryOf('Avena')).toBe('Almacén');
     expect(categoryOf('Leche')).toBe('Lácteos');
     expect(categoryOf('Papel higiénico')).toBe('Limpieza e higiene');
     expect(categoryOf('Carne picada')).toBe('Carnes');

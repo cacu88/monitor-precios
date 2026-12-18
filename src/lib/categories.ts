@@ -3,7 +3,7 @@
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 export const CATEGORIES: { name: string; kinds: string[] }[] = [
-  { name: 'Almacén', kinds: ['arroz', 'fideos', 'arvejas', 'atun', 'choclo', 'pulpa de tomate', 'pure de papas', 'galletitas', 'dulce de membrillo', 'dulce de leche', 'yerba', 'cafe', 'aceite', 'azucar', 'harina', 'sal'] },
+  { name: 'Almacén', kinds: ['arroz', 'fideos', 'arvejas', 'atun', 'choclo', 'pulpa de tomate', 'pure de papas', 'galletitas', 'dulce de membrillo', 'dulce de leche', 'yerba', 'cafe', 'aceite', 'azucar', 'harina', 'avena', 'sal'] },
   { name: 'Lácteos', kinds: ['leche', 'yogur', 'queso', 'manteca', 'crema'] },
   { name: 'Fiambrería', kinds: ['jamon', 'salame', 'mortadela', 'panceta'] },
   { name: 'Carnes', kinds: ['carne', 'cuadril', 'churrasco', 'asado', 'pollo', 'milanesa'] },
