@@ -169,3 +169,42 @@ describe('runScrape', () => {
     expect((await rows())[0].detail).toHaveLength(300);
   });
 });
+
+describe('check now in batches', () => {
+  async function twoMoreDisco() {
+    for (const n of [1, 2]) {
+      const [p] = await db.insert(products).values({ name: `Extra ${n}` }).returning();
+      await db.insert(listings).values({ productId: p.id, store: 'disco', ref: `extra-${n}/${n}` });
+    }
+  }
+  const step = (c: ReturnType<typeof client>, time: string, since = '2026-12-17T15:00:00.000Z') =>
+    checkNow(db, c.client, null, at(time), { maxPerStore: 1, attemptedSince: since });
+
+  test('a few per store each time; a failure is not asked again in the same run', async () => {
+    await twoMoreDisco();
+    const c = client({ 'www.devoto.com.uy': () => new Response('', { status: 404 }) });
+    expect(await step(c, '2026-12-17T15:00:00Z')).toMatchObject({ ok: 2, failed: 1, remaining: 2 });
+    expect(await step(c, '2026-12-17T15:00:30Z')).toMatchObject({ ok: 1, failed: 0, skipped: 2, remaining: 1 });
+    expect(await step(c, '2026-12-17T15:01:00Z')).toMatchObject({ ok: 1, remaining: 0 });
+    expect(c.calls.filter((u) => u.includes('devoto') && !u.endsWith('/robots.txt'))).toHaveLength(1);
+  });
+
+  test('a store that blocked is not contacted by a later batch, even with another client', async () => {
+    await twoMoreDisco();
+    const blocking = { 'www.disco.com.uy': () => new Response('', { status: 429 }) };
+    expect((await step(client(blocking), '2026-12-17T15:00:00Z')).remaining).toBe(2);
+    const later = client(blocking);
+    expect(await step(later, '2026-12-17T15:00:30Z')).toMatchObject({ failed: 2, remaining: 0, byError: { blocked: 2 } });
+    expect(later.calls.filter((u) => u.includes('disco'))).toEqual([]);
+  });
+
+  test('crossing midnight keeps what was tried and who blocked', async () => {
+    await twoMoreDisco();
+    const blocking = { 'www.disco.com.uy': () => new Response('', { status: 429 }) };
+    const since = '2026-12-18T02:59:00.000Z'; // 23:59 in Montevideo
+    await step(client(blocking), '2026-12-18T02:59:10Z', since);
+    const later = client(blocking);
+    await step(later, '2026-12-18T03:00:10Z', since);
+    expect(later.calls).toEqual([]); // devoto and El Dorado were already read, Disco said no
+  });
+});

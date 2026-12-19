@@ -1,22 +1,50 @@
 ---
-// "Check now" button (admin). Plain form POST; the small script only shows that it's working.
-type Props = { label: string; message: string | null; error: string | null };
-const { label, message, error } = Astro.props;
+// "Check now" button (admin). With JavaScript it runs in short batches and shows the progress;
+// without it, a plain form POST does the whole run in one request.
+type Props = { label: string; message: string | null; error: string | null; productId?: number };
+const { label, message, error, productId } = Astro.props;
 ---
 <div class="flex flex-wrap items-center gap-3">
-  <form method="post" data-check-now>
+  <form method="post" data-check-now data-product={productId}>
     <input type="hidden" name="action" value="check-now" />
     <button class="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-stone-50 disabled:opacity-60">{label}</button>
   </form>
-  {message && <p class="text-sm text-emerald-800" role="status">{message}</p>}
+  <p class="text-sm text-stone-600 empty:hidden" role="status" data-progress></p>
+  {message && <p class="text-sm text-emerald-800" role="status" data-result>{message}</p>}
   {error && <p class="text-sm text-red-700" role="alert">{error}</p>}
 </div>
 <script>
+  import { runBatches, runOutcome } from '../lib/check-batches';
+
   document.querySelectorAll<HTMLFormElement>('form[data-check-now]').forEach((f) =>
-    f.addEventListener('submit', () => {
-      const b = f.querySelector('button')!;
-      b.disabled = true;
-      b.textContent = 'Revisando… (hasta un minuto)';
+    f.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const button = f.querySelector('button')!;
+      const status = f.parentElement!.querySelector<HTMLElement>('[data-progress]')!;
+      const label = button.textContent;
+      const productId = f.dataset.product ? Number(f.dataset.product) : null;
+      f.parentElement!.querySelector('[data-result]')?.remove();
+      button.disabled = true;
+      button.textContent = 'Revisando…';
+      status.textContent = 'Leyendo las tiendas. No cierres esta página.';
+      try {
+        const t = await runBatches(
+          async (since) => {
+            const res = await fetch('/api/admin/check', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ productId, since }) });
+            const body = await res.json().catch(() => null);
+            if (!body?.ok) throw new Error(body?.message ?? 'El servidor no respondió bien.');
+            return body.batch;
+          },
+          (done, total) => (status.textContent = `${done} de ${total} revisados. No cierres esta página.`),
+        );
+        const end = runOutcome(t, location.pathname);
+        if ('url' in end) location.href = end.url;
+        else throw new Error(end.message);
+      } catch (e) {
+        status.textContent = `${(e as Error).message} Lo que ya se leyó quedó guardado: podés volver a tocar el botón.`;
+        button.disabled = false;
+        button.textContent = label;
+      }
     }),
   );
 </script>

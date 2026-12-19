@@ -281,7 +281,13 @@ export const CHECK_NOW_LOCK_MS = 3 * 60_000;
  * or all of them. Alerts are queued in the outbox; the next scheduled run sends them to Telegram.
  * Refuses while another run started in the last 3 minutes is still open (double clicks).
  */
-export async function checkNow(db: Db, client: PoliteClient, productId: number | null, now = () => new Date()): Promise<ScrapeSummary> {
+export async function checkNow(
+  db: Db,
+  client: PoliteClient,
+  productId: number | null,
+  now = () => new Date(),
+  batch: { maxPerStore?: number; attemptedSince?: string } = {},
+): Promise<ScrapeSummary> {
   const since = new Date(now().getTime() - CHECK_NOW_LOCK_MS).toISOString();
   const [running] = await db
     .select({ id: scrapeRuns.id })
@@ -289,7 +295,7 @@ export async function checkNow(db: Db, client: PoliteClient, productId: number |
     .where(and(isNull(scrapeRuns.finishedAt), gt(scrapeRuns.startedAt, since)))
     .limit(1);
   if (running) throw new InputError('Ya hay una revisión en curso: esperá un minuto.');
-  const s = await runScrape({ db, client, now, trigger: 'admin', productIds: productId ? [productId] : undefined });
+  const s = await runScrape({ db, client, now, trigger: 'admin', productIds: productId ? [productId] : undefined, ...batch });
   await queueAlerts(db, s.checkedOn, await computeAlerts(db, s.checkedOn));
   return s;
 }

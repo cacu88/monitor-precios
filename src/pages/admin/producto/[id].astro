@@ -68,7 +68,7 @@ const hints: Record<string, string> = {
   <h1 class="mt-2 text-2xl font-bold tracking-tight">{p.name}</h1>
   <a href={`/producto/${p.id}`} class="text-sm text-stone-500 underline-offset-2 hover:underline">Ver en el panel</a>
   {data.listings.length > 0 && (
-    <div class="mt-3"><CheckNow label="Revisar este producto ahora" message={checkNowMessage(Astro.url.searchParams.get('revisado'))} error={errorFor === 'check-now' ? error : null} /></div>
+    <div class="mt-3"><CheckNow label="Revisar este producto ahora" productId={id} message={checkNowMessage(Astro.url.searchParams.get('revisado'))} error={errorFor === 'check-now' ? error : null} /></div>
   )}
 
   <section class="mt-6">

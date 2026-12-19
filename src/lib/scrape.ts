@@ -1,4 +1,4 @@
-import { and, eq, inArray, notInArray, sql, type SQL } from 'drizzle-orm';
+import { and, eq, gte, inArray, notInArray, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../db';
 import { listings, priceChecks, scrapeRuns } from '../db/schema';
 import { todayInMontevideo } from './dates';
@@ -14,6 +14,7 @@ export type ScrapeSummary = {
   skipped: number; // already ok today: not requested again
   active: number;
   byError: Record<string, number>;
+  remaining: number; // left for the next batch (only with maxPerStore)
 };
 
 /**
@@ -76,6 +77,10 @@ export async function runScrape(opts: {
   onlyStores?: StoreId[];
   /** Only these products (the admin's "check this product now"). */
   productIds?: number[];
+  /** Run in short batches: at most this many requests per store; the rest is counted in `remaining`. */
+  maxPerStore?: number;
+  /** ISO instant the batched run started: what was tried since then isn't tried again, and a store that blocked stays alone. */
+  attemptedSince?: string;
 }): Promise<ScrapeSummary> {
   const { db, client } = opts;
   const now = opts.now ?? (() => new Date());
@@ -87,24 +92,40 @@ export async function runScrape(opts: {
     .values({ checkedOn, startedAt: now().toISOString(), trigger: opts.trigger ?? 'manual' })
     .returning({ id: scrapeRuns.id });
 
-  const summary: ScrapeSummary = { runId: run.id, checkedOn, ok: 0, failed: 0, skipped: 0, active: 0, byError: {} };
+  const summary: ScrapeSummary = { runId: run.id, checkedOn, ok: 0, failed: 0, skipped: 0, active: 0, byError: {}, remaining: 0 };
   const fail = (error: string) => {
     summary.failed++;
     summary.byError[error] = (summary.byError[error] ?? 0) + 1;
   };
   try {
     const active = await db
-      .select({ id: listings.id, store: listings.store, ref: listings.ref, pageUrl: listings.pageUrl, okToday: sql<number>`${priceChecks.id} is not null` })
+      .select({ id: listings.id, store: listings.store, ref: listings.ref, pageUrl: listings.pageUrl, ok: priceChecks.ok })
       .from(listings)
-      .leftJoin(priceChecks, and(eq(priceChecks.listingId, listings.id), eq(priceChecks.checkedOn, checkedOn), eq(priceChecks.ok, true)))
+      .leftJoin(priceChecks, and(eq(priceChecks.listingId, listings.id), eq(priceChecks.checkedOn, checkedOn))) // one per day at most
       .where(and(...listingFilter(opts)))
       .orderBy(listings.store, listings.id);
     summary.active = active.length;
 
+    const since = opts.attemptedSince;
+    // By instant, not by day: a batched run that crosses midnight still remembers what it asked.
+    const earlier = since
+      ? await db.select({ id: priceChecks.listingId, error: priceChecks.error }).from(priceChecks).where(gte(priceChecks.checkedAt, since))
+      : [];
+    const triedIds = new Set(earlier.map((c) => c.id));
+    const blockedIds = new Set(earlier.filter((c) => c.error === 'blocked').map((c) => c.id));
+    const tried = (l: (typeof active)[number]) => triedIds.has(l.id);
+    // A store that answered "blocked" in an earlier batch is not contacted again, whoever serves this one.
+    const blocked = new Set<string>(active.filter((l) => blockedIds.has(l.id)).map((l) => l.store));
+
     const byStore = new Map<string, typeof active>();
     for (const l of active) {
-      if (l.okToday) summary.skipped++;
-      else byStore.set(l.store, [...(byStore.get(l.store) ?? []), l]);
+      if (l.ok) summary.skipped++;
+      else if (tried(l)) continue;
+      else {
+        const items = byStore.get(l.store) ?? [];
+        if (opts.maxPerStore && !blocked.has(l.store) && items.length >= opts.maxPerStore) summary.remaining++;
+        else byStore.set(l.store, [...items, l]);
+      }
     }
 
     await Promise.allSettled(
@@ -118,7 +139,7 @@ export async function runScrape(opts: {
           }
           let r: CheckResult;
           try {
-            r = await checkListing(client, known.id, l.ref);
+            r = blocked.has(store) ? { ok: false, adapter: known.adapter, error: 'blocked' } : await checkListing(client, known.id, l.ref);
           } catch (e) {
             // A bug in one adapter must not stop the other stores.
             r = { ok: false, adapter: known.adapter, error: 'parse', detail: `unexpected: ${(e as Error).message}` };
