@@ -1,0 +1,90 @@
+---
+import Base from '../../layouts/Base.astro';
+import { getDb } from '../../db';
+import { InputError } from '../../lib/admin';
+import { isAdmin } from '../../lib/auth';
+import { applyImport, decodeCsv, loadPlan, MAX_BYTES, planHash, type Action } from '../../lib/import';
+import { formatCents } from '../../lib/money';
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+if (!isAdmin(Astro.cookies)) return Astro.redirect('/admin/login', 303);
+
+let error = '';
+let csv = '';
+let plan: Action[] | null = null;
+if (Astro.request.method === 'POST') {
+  const db = getDb();
+  const form = await Astro.request.formData();
+  try {
+    if (form.get('action') === 'apply') {
+      csv = String(form.get('csv') ?? '');
+      const r = await applyImport(db, csv, form.get('create') === '1', String(form.get('plan') ?? ''));
+      if (r) return Astro.redirect(`/admin/importar?listo=${r.updated}-${r.created}`, 303);
+      error = 'Los productos cambiaron desde que revisaste el archivo. No se guardó nada: mirá los cambios de nuevo y confirmá.';
+      plan = await loadPlan(db, csv);
+    } else {
+      const file = form.get('file');
+      if (!(file instanceof File) || !file.size) throw new InputError('Elegí un archivo CSV');
+      if (file.size > MAX_BYTES) throw new InputError('El archivo es demasiado grande');
+      csv = decodeCsv(await file.arrayBuffer());
+      plan = await loadPlan(db, csv);
+    }
+  } catch (e) {
+    if (!(e instanceof InputError)) throw e;
+    error = e.message;
+  }
+}
+const done = /^(\d{1,4})-(\d{1,4})$/.exec(Astro.url.searchParams.get('listo') ?? '');
+const updates = plan?.filter((a) => a.type === 'update') ?? [];
+const creates = plan?.filter((a) => a.type === 'create') ?? [];
+const skips = plan?.filter((a) => a.type === 'skip') ?? [];
+const money = (c: number | null) => (c == null ? 'sin precio' : formatCents(c));
+const box = 'mt-2 max-h-72 overflow-y-auto divide-y divide-stone-100 rounded-lg border border-stone-200 bg-white text-sm';
+---
+<Base title="Importar precios · Administrar" admin>
+  <a href="/admin" class="text-sm text-stone-500 hover:text-stone-900">← Productos</a>
+  <h1 class="mt-2 text-2xl font-bold tracking-tight">Importar mis precios</h1>
+  <p class="mt-1 max-w-2xl text-sm text-stone-600">
+    Subí un CSV con las columnas <strong>Nombre</strong>, <strong>Código</strong> (de barras, opcional) y <strong>Precio</strong> (en pesos).
+    También sirve la <a href="/exportar/comparacion.csv" class="underline">comparación descargada</a>: completá "Mi precio" y subila.
+  </p>
+  {done && <p class="mt-3 text-sm text-emerald-700" role="status">Listo: {done[1]} actualizados, {done[2]} creados.</p>}
+  {error && <p class="mt-3 text-sm text-red-700" role="alert">{error}</p>}
+
+  <form method="post" enctype="multipart/form-data" class="mt-4 flex flex-wrap items-center gap-3">
+    <label class="text-sm">Archivo <input type="file" name="file" accept=".csv,text/csv" required class="ml-2" /></label>
+    <button class="rounded-md border border-stone-300 px-4 py-2 font-medium hover:bg-stone-50">Revisar</button>
+  </form>
+
+  {plan && (
+    <section class="mt-6 max-w-2xl" data-testid="plan">
+      <p class="font-medium">{updates.length} para actualizar · {creates.length} nuevos · {skips.length} sin cambios o con problemas. Todavía no se guardó nada.</p>
+      {updates.length > 0 && (
+        <ul class={box}>
+          {updates.map((a) => <li class="flex justify-between gap-3 px-3 py-2"><span>{a.name}</span><span class="shrink-0 tabular-nums">{money(a.from)} → <strong>{money(a.to)}</strong></span></li>)}
+        </ul>
+      )}
+      {skips.length > 0 && (
+        <ul class={box}>
+          {skips.map((a) => <li class="px-3 py-2 text-stone-600">Fila {a.line}{a.name && ` · ${a.name}`}: {a.reason}</li>)}
+        </ul>
+      )}
+      {updates.length + creates.length > 0 && (
+        <form method="post" class="mt-4 space-y-3">
+          <input type="hidden" name="action" value="apply" />
+          <input type="hidden" name="plan" value={planHash(plan)} />
+          <textarea name="csv" hidden>{'\n' + csv}</textarea>
+          {creates.length > 0 && (
+            <div>
+              <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="create" value="1" /> Crear también los {creates.length} nuevos (quedan sin tiendas: se agregan uno por uno)</label>
+              <ul class={box}>
+                {creates.map((a) => <li class="flex justify-between gap-3 px-3 py-2"><span>{a.name}</span><span class="shrink-0 tabular-nums">{money(a.to)}</span></li>)}
+              </ul>
+            </div>
+          )}
+          <button class="rounded-md bg-stone-900 px-4 py-2 font-medium text-white hover:bg-stone-700">Confirmar</button>
+        </form>
+      )}
+    </section>
+  )}
+</Base>

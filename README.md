@@ -6,8 +6,8 @@ the big supermarkets. Every morning it reads the public price and stock of each 
 shows **my price vs. the cheapest one** on a dashboard and sends a **Telegram alert** when a
 competitor goes below my price, a price drops 10 % or more, stock changes or a store stops answering.
 
-**Live demo:** [monitor-precios-pearl.vercel.app](https://monitor-precios-pearl.vercel.app) — a basket of 8 real products in Disco, Devoto, Geant,
-El Dorado and El Revoltijo (Salto). "My price" is a made-up shop price. Admin is behind a password.
+**Live demo:** [monitor-precios-pearl.vercel.app](https://monitor-precios-pearl.vercel.app) — a basket of real supermarket products in Disco, Devoto, Geant,
+El Dorado and El Revoltijo (Salto). "My price", where set, is made up. Admin is behind a password.
 (The app speaks Spanish and uses Uruguayan pesos, as it was built for the Uruguayan market.)
 
 ## What it does
@@ -17,6 +17,9 @@ El Dorado and El Revoltijo (Salto). "My price" is a made-up shop price. Admin is
   `/exportar/historial.csv` open directly in Excel with Uruguayan settings; `?formato=intl` gives
   comma-separated values with decimal dots for Sheets, n8n or scripts. Text read from the stores is
   escaped so a spreadsheet never runs it as a formula.
+- **Import my prices** (admin): upload a CSV (name, barcode, price) or the downloaded comparison
+  with "Mi precio" filled in. The changes are shown before anything is saved; products not followed
+  yet are created only if asked, and empty cells never erase a price.
 - **Dashboard**: per product, my price, the cheapest competitor (only prices from the last 3 days,
   only in the same currency: never pesos against dollars), the difference, a 30-day sparkline and
   stores that failed today. Ties show "and N more".

@@ -193,3 +193,13 @@ test('a promo on the shopping day changes where to buy; other days it does not',
   await page.getByRole('button', { name: 'Borrar la promoción de Disco' }).click();
   await expect(page.getByTestId('promos').locator('summary')).toHaveText('Promociones: ninguna vigente');
 });
+
+test('imports my prices from a CSV, showing the changes before saving', async ({ page }) => {
+  await login(page);
+  await page.getByRole('link', { name: 'Importar mis precios' }).click();
+  await page.getByLabel('Archivo').setInputFiles({ name: 'p.csv', mimeType: 'text/csv', buffer: Buffer.from('Nombre;Precio\nArroz Blue Patna 5 kg;310\n') });
+  await page.getByRole('button', { name: 'Revisar' }).click();
+  await expect(page.getByTestId('plan')).toContainText('1 para actualizar');
+  await page.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(page.getByRole('status')).toContainText('1 actualizados');
+});
