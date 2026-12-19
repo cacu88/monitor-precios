@@ -1,7 +1,8 @@
 # Supermarket Price Monitor (Uruguay)
 
-A daily price monitor for a small shop that sells the same products as the big supermarkets.
-Every morning it reads the public price and stock of each product in five Uruguayan stores,
+**Competitor price tracking for retailers:** daily scraping, price history, Telegram alerts and
+CSV exports for Excel, Google Sheets or n8n. Built for a small shop that sells the same products as
+the big supermarkets. Every morning it reads the public price and stock of each product in five Uruguayan stores,
 shows **my price vs. the cheapest one** on a dashboard and sends a **Telegram alert** when a
 competitor goes below my price, a price drops 10 % or more, stock changes or a store stops answering.
 
@@ -11,6 +12,11 @@ El Dorado and El Revoltijo (Salto). "My price" is a made-up shop price. Admin is
 
 ## What it does
 
+- **CSV export**: today's comparison (my price, lowest, average, highest, difference, one column per
+  store) and 60 days of history, for all products or one. `/exportar/comparacion.csv` and
+  `/exportar/historial.csv` open directly in Excel with Uruguayan settings; `?formato=intl` gives
+  comma-separated values with decimal dots for Sheets, n8n or scripts. Text read from the stores is
+  escaped so a spreadsheet never runs it as a formula.
 - **Dashboard**: per product, my price, the cheapest competitor (only prices from the last 3 days,
   only in the same currency: never pesos against dollars), the difference, a 30-day sparkline and
   stores that failed today. Ties show "and N more".

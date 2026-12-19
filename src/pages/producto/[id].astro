@@ -101,6 +101,7 @@ const tone = { good: 'text-emerald-700', bad: 'text-red-700', neutral: 'text-sto
   <section class="mt-6">
     <h2 class="mb-2 text-sm font-semibold text-stone-700">Últimos {days.length} días</h2>
     <PriceChart series={series} days={days} myPrice={p.myPriceCents} currency={p.currency} />
+    <p class="mt-2 text-sm"><a href={`/exportar/historial.csv?producto=${p.id}`} class="inline-flex min-h-10 items-center text-stone-600 underline underline-offset-2 hover:text-stone-900">Descargar el historial (CSV)</a></p>
   </section>
 
   {tableDays.length > 0 && (

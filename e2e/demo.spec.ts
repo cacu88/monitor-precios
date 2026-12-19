@@ -156,3 +156,15 @@ test('"Buscar ahorros" proposes a cheaper one of the same type; skip, undo, acce
   await expect(page.getByTestId('list-item')).toHaveText([/Arroz Blue Patna 1 kg/]);
   await expect(page.getByTestId('swaps').locator('summary')).toContainText('nada para cambiar');
 });
+
+test('downloads the comparison and one product history as CSV', async ({ page, request }) => {
+  await page.goto('/productos');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Comparación de hoy' }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^comparacion-\d{4}-\d{2}-\d{2}\.csv$/);
+
+  const all = await (await request.get('/exportar/historial.csv?formato=intl')).text();
+  expect(all).toContain('Yerba Canarias 1 kg');
+  expect(all).toContain('Arroz Blue Patna 1 kg');
+  expect((await request.get('/exportar/historial.csv?producto=abc')).status()).toBe(400);
+  expect((await request.get('/exportar/historial.csv?producto=999999')).status()).toBe(404);
+});

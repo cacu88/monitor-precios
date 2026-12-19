@@ -50,6 +50,16 @@ export async function loadProduct(db: Db, id: number, today: string, myStores: R
   return { summary: summarizeProduct(product, ls, checks, today, myStores), listings: ls, checks };
 }
 
+/** Everything the history file needs: the last HISTORY_DAYS of one product, or of all of them (paused stores too). */
+export async function loadHistory(db: Db, today: string, productId: number | null = null) {
+  const [ps, ls] = await Promise.all([
+    db.select().from(products).where(productId == null ? undefined : eq(products.id, productId)),
+    db.select().from(listings).where(productId == null ? undefined : eq(listings.productId, productId)),
+  ]);
+  const checks = await checksSince(db, ls.map((l) => l.id), minusDays(today, HISTORY_DAYS - 1));
+  return { products: ps, listings: ls as ListingRow[], checks };
+}
+
 /** The latest day with any check, for "prices of ..." in the header (a re-run that skipped everything doesn't hide it). */
 export async function lastCheckDay(db: Db): Promise<{ day: string; ok: number; failed: number } | null> {
   const [row] = await db

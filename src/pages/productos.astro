@@ -187,6 +187,18 @@ const steps = [
     Solo se compara contra precios de los últimos 3 días y en la misma moneda. "Oferta" aparece cuando la tienda muestra también su precio normal (El Dorado y El Revoltijo).{dayPromos.length > 0 && ' Con promo: el precio con el descuento, sin contar el tope (el tope se aplica al total de tu lista). El precio por kilo o litro y la ★ van sin promo.'} Precios públicos de cada sitio, leídos respetando su robots.txt.
   </p>
 
+  {rows.length > 0 && (
+    <section class="mt-6 rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm shadow-sm" aria-labelledby="descargas">
+      <h2 id="descargas" class="font-semibold text-stone-800">Llevate los datos</h2>
+      <p class="mt-1 text-stone-600">CSV para Excel, con todas las tiendas y precios sin promos.</p>
+      <p class="mt-2 flex flex-wrap gap-2">
+        <a href="/exportar/comparacion.csv" class="inline-flex min-h-10 items-center rounded-lg border border-stone-300 px-3 hover:border-stone-400">Comparación de hoy</a>
+        <a href="/exportar/historial.csv" class="inline-flex min-h-10 items-center rounded-lg border border-stone-300 px-3 hover:border-stone-400">Historial de 60 días</a>
+      </p>
+      <p class="mt-2 text-xs text-stone-500">Para Google Sheets en inglés, n8n o un script, agregá <code>?formato=intl</code> a la dirección (separado por comas, punto decimal).</p>
+    </section>
+  )}
+
   <section class="mt-12 grid gap-8 lg:grid-cols-[1fr_22rem]">
     <div>
       <h2 id="como-funciona" class="text-xl font-bold tracking-tight">Cómo funciona</h2>
@@ -199,8 +211,8 @@ const steps = [
         ))}
       </ol>
       <p class="mt-6 text-sm text-stone-600">
-        Pensado para quien hace las compras y no quiere entrar a cinco sitios para saber dónde conviene. Lo mismo sirve
-        a un almacén que quiere vigilar los precios de la competencia.
+        Pensado para comercios que necesitan vigilar los precios de la competencia sin entrar sitio por sitio: comparación,
+        historial, alertas y planillas. También le sirve a quien hace las compras y quiere saber dónde conviene.
       </p>
     </div>
     <figure>
